@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import Logo from "../Global/logo";
 import {
   ArrowUpRightIcon,
@@ -14,6 +14,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useState } from "react";
+import { useGlobaleSearch } from "../../hooks/useGlobaleSearch";
 
 export default function Navbar() {
   const user: {
@@ -31,8 +32,18 @@ export default function Navbar() {
     setCartOpen: (_data: any) => {},
   };
 
-  const [search, setSearch] = useState("");
+  // Global Search Hook
+  const { search, setSearch, handleSearch } = useGlobaleSearch();
+
   const [openUserMenu, setOpenUserMenu] = useState(false);
+  const navigate = useNavigate();
+
+
+  const handleLogout = () => {
+    setOpenUserMenu(false);
+    navigate("/");
+    // call custom logout function hooks
+  };
 
 
   return (
@@ -58,7 +69,7 @@ export default function Navbar() {
             </Link>
           </div>
 
-          <form className="hidden sm:flex flex-1 max-w-sm text-xs sm:text-sm">
+          <form className="hidden sm:flex flex-1 max-w-sm text-xs sm:text-sm" onSubmit={handleSearch}>
             <div className="relative w-full">
               <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 size-4" />
               <input
@@ -167,7 +178,7 @@ export default function Navbar() {
                         <div className="border-t border-app-border pt-1">
                           <button
                             className="flex items-center gap-3 py-2.5 px-4 text-sm text-app-error hover:bg-red-50 w-full transition-colors"
-                            // onClick={handleLogout}
+                            onClick={handleLogout}
                           >
                             <LogOutIcon size={16} />
                             Logout
