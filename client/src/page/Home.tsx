@@ -1,8 +1,11 @@
+import Hero from "../components/Home/Hero";
 
 const Home = () => {
   return (
-    <div>Home</div>
-  )
-}
+    <div className="min-h-screen max-w-7xl mx-auto layout-x py-12">
+      <Hero />
+    </div>
+  );
+};
 
-export default Home
+export default Home;
