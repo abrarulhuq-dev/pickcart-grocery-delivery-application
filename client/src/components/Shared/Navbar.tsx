@@ -1,11 +1,16 @@
 import { Link } from "react-router-dom";
 import Logo from "../Global/logo";
 import {
+  ArrowUpRightIcon,
   ChevronDownIcon,
+  LogOutIcon,
+  MapPinIcon,
   MenuIcon,
+  PackageIcon,
   SearchIcon,
   ShoppingCartIcon,
   User,
+  UserIcon,
   XIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -28,7 +33,7 @@ export default function Navbar() {
 
   const [search, setSearch] = useState("");
   const [openUserMenu, setOpenUserMenu] = useState(false);
-  const [OpenSidebarMenu, setopenSidebarMenu] = useState(false);
+
 
   return (
     <nav className="bg-white sticky top-0 z-50 border-b border-app-border">
@@ -78,7 +83,7 @@ export default function Navbar() {
 
             <div className="relative">
               {user ? (
-                <div className="flex items-center gap-2 cursor-pointer">
+                <button onClick={()=> setOpenUserMenu(!openUserMenu)} className="flex items-center gap-2 p-2 cursor-pointer">
                   {user?.avatar ? (
                     <img
                       src={user?.avatar}
@@ -91,8 +96,8 @@ export default function Navbar() {
                     </div>
                   )}
 
-                  <ChevronDownIcon className="size-4" />
-                </div>
+                  <ChevronDownIcon className={`size-4 ${openUserMenu && "rotate-180 transition-all"}`}  />
+                </button>
               ) : (
                 <div className="flex items-center gap-2">
                   <Link
@@ -102,18 +107,76 @@ export default function Navbar() {
                     <User className="size-5 " />
                     Login
                   </Link>
-                  {OpenSidebarMenu ? (
+                  {openUserMenu ? (
                     <XIcon
                       className="md:hidden"
-                      onClick={() => setopenSidebarMenu(!OpenSidebarMenu)}
+                      onClick={() => setOpenUserMenu(!openUserMenu)}
                     />
                   ) : (
                     <MenuIcon
                       className="md:hidden"
-                      onClick={() => setopenSidebarMenu(true)}
+                      onClick={() => setOpenUserMenu(true)}
                     />
                   )}
                 </div>
+              )}
+
+              {openUserMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setOpenUserMenu(false)} />
+                  <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-app-border py-2 z-50 animate-fade-in">
+                    {user && (
+                      <div className="px-4 py-2 border-b border-app-border">
+                        <p className="text-sm font-medium text-zinc-900">
+                          {user?.name}
+                        </p>
+                        <p className="text-xs text-zinc-500">{user?.email}</p>
+                      </div>
+                    )}
+                    <div onClick={() => setOpenUserMenu(false)}>
+                      {!user && (
+                        <Link to="/login" className="dropdown-link">
+                          <UserIcon size={16} />
+                          Sign In
+                        </Link>
+                      )}
+
+                      {user && (
+                        <>
+                          <Link to="/orders" className="dropdown-link">
+                            <PackageIcon size={16} />
+                            My Orders
+                          </Link>
+                          <Link to="/addresses" className="dropdown-link">
+                            <MapPinIcon size={16} />
+                            Addresses
+                          </Link>
+                        </>
+                      )}
+
+                      <Link to="/products" className="dropdown-link-responsive ">
+                        <ArrowUpRightIcon size={16} />
+                        All Products
+                      </Link>
+                      <Link to="/deals" className="dropdown-link-responsive">
+                        <ArrowUpRightIcon size={16} />
+                        Deals
+                      </Link>
+
+                      {user && (
+                        <div className="border-t border-app-border pt-1">
+                          <button
+                            className="flex items-center gap-3 py-2.5 px-4 text-sm text-app-error hover:bg-red-50 w-full transition-colors"
+                            // onClick={handleLogout}
+                          >
+                            <LogOutIcon size={16} />
+                            Logout
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
               )}
             </div>
           </div>
