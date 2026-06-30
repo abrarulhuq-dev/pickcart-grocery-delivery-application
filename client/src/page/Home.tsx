@@ -1,3 +1,4 @@
+import AppPromoBanner from "../components/Home/AppPromoBanner";
 import Category from "../components/Home/Category";
 import Feature from "../components/Home/Feature";
 import Hero from "../components/Home/Hero";
@@ -10,6 +11,7 @@ const Home = () => {
       <Feature />
       <Category/>
       <PopularProducts/>
+      <AppPromoBanner/>
     </div>
   );
 };

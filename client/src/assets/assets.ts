@@ -13,11 +13,13 @@ import personal_care from "./personal_care.png";
 import baby_care from "./baby_care.png";
 import meat_seafood from "./meat_seafood.png";
 import logo_icon from "./logo.png";
+import deivery_boy from "./Delivery_boy.png";
 
 export const assets = {
     delivery_truck,
     hero_bg,
     logo_icon,
+    deivery_boy
 
 };
 

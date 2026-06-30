@@ -55,7 +55,7 @@ export default function Card({ product }: Props) {
         )}
 
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1 truncate">
+          <div className="flex items-center gap-0.5 truncate">
             <span className="text-base font-medium">
               {currency}
               {product.price.toFixed(1)}

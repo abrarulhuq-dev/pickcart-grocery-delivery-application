@@ -12,7 +12,7 @@ export default function Hero() {
         loading="lazy"
       />
 
-      <div className="absolute inset-0 bg-linear-to-r from-app-green via-app-green/20 to-transparent"/>
+      <div className="absolute inset-0 bg-linear-to-r from-app-primary via-app-primary/20 to-transparent"/>
 
       <div className="relative max-w-7xl mx-auto layout-x py-20 w-full">
         <div className="max-w-2xl xl:pl-10">

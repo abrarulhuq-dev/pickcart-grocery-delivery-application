@@ -102,7 +102,7 @@ export default function Navbar() {
                       className="size-8 rounded-full"
                     />
                   ) : (
-                    <div className="size-8 rounded-full bg-app-green flex items-center justify-center text-zinc-600">
+                    <div className="size-8 rounded-full bg-app-primary flex items-center justify-center text-zinc-600">
                       {user?.name.charAt(0).toUpperCase()}
                     </div>
                   )}
@@ -113,7 +113,7 @@ export default function Navbar() {
                 <div className="flex items-center gap-2">
                   <Link
                     to="/login"
-                    className="hidden sm:flex items-center gap-2 text-sm font-medium bg-app-green py-2 px-4 rounded-full text-white cursor-pointer"
+                    className="hidden sm:flex items-center gap-2 text-sm font-medium bg-app-secondary py-2 px-4 rounded-full text-white cursor-pointer"
                   >
                     <User className="size-5 " />
                     Login

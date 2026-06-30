@@ -13,7 +13,7 @@ export default function PopularProducts() {
   }, []);
 
   return (
-    <section className="py16 max-w-7xl mx-auto">
+    <section className="py-16 max-w-7xl mx-auto">
       <div className="flex items-center justify-between mb-8">
         <div>
           <h2 className="text-2xl font-semibold">Popular Products</h2>
