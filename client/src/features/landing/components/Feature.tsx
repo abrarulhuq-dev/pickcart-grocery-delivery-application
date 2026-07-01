@@ -1,4 +1,4 @@
-import { heroSectionData } from "../../assets/assets";
+import { heroSectionData } from "../../../assets/assets";
 
 export default function Feature() {
   return (

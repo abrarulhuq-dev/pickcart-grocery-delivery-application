@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { categoriesData } from "../../assets/assets";
+import { categoriesData } from "../../../assets/assets";
 
 export default function Category() {
   return (

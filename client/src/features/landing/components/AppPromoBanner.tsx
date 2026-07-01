@@ -1,4 +1,4 @@
-import { appPromoBannerData, assets } from "../../assets/assets";
+import { appPromoBannerData, assets } from "../../../assets/assets";
 
 export default function AppPromoBanner() {
   return (

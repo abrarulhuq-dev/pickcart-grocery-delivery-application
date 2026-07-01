@@ -1,9 +1,9 @@
 import { Link } from "react-router-dom";
-import { dummyProducts } from "../../assets/assets";
+import { dummyProducts } from "../../../assets/assets";
 import { ArrowRightIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { Product } from "../../types";
-import Card from "../ProductCard/Card";
+import type { Product } from "../../../types";
+import Card from "../../../components/ProductCard/Card";
 
 export default function PopularProducts() {
   const [products, setProducts] = useState<Product[]>([]);

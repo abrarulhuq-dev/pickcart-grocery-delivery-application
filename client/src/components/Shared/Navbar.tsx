@@ -27,13 +27,16 @@ export default function Navbar() {
     avatar: "https://picsum.photos/200/300",
   };
 
-  const { cartcout, setCartOpen } = {
-    cartcout: 0,
-    setCartOpen: (_data: any) => {},
-  };
+
 
   // Global Search Hook
   const { search, setSearch, handleSearch } = useGlobaleSearch();
+  const { expandSidebar, cartcout } = {
+    expandSidebar: () => {},
+    cartcout: 0,
+  };
+
+
 
   const [openUserMenu, setOpenUserMenu] = useState(false);
   const navigate = useNavigate();
@@ -83,7 +86,7 @@ export default function Navbar() {
           </form>
 
           <div className="flex items-center gap-3">
-            <button className="relative" onClick={() => setCartOpen(true)}>
+            <button className="relative" onClick={expandSidebar}>
               <ShoppingCartIcon className="size-5 text-zinc-900" />
               {cartcout > 0 && (
                 <span className="absolute -top-3 -right-1 w-4 h-4 rounded-full bg-app-orange text-white text-[10px] font-medium flex items-center justify-center">

@@ -1,5 +1,5 @@
 import { ArrowRightIcon, LeafIcon } from "lucide-react";
-import { assets } from "../../assets/assets";
+import { assets } from "../../../assets/assets";
 import { Link } from "react-router-dom";
 
 export default function Hero() {
@@ -12,7 +12,7 @@ export default function Hero() {
         loading="lazy"
       />
 
-      <div className="absolute inset-0 bg-linear-to-r from-app-primary via-app-primary/20 to-transparent"/>
+      <div className="absolute inset-0 bg-linear-to-r from-app-primary via-app-primary/30 to-transparent"/>
 
       <div className="relative max-w-7xl mx-auto layout-x py-20 w-full">
         <div className="max-w-2xl xl:pl-10">
