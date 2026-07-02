@@ -36,7 +36,7 @@ export default function Footer() {
     <footer className="bg-app-primary layout-x py-12">
       <div className="max-w-7xl mx-auto  ">
         <div className="flex flex-col lg:flex-row gap-16 pb-12">
-          <div className="flex-1 max-w-full lg:max-w-[400px]">
+          <div className="flex-1 max-w-full lg:max-w-100">
             <div className="mb-6">
               <Logo NameclassName="text-white" footer={true} />
             </div>
