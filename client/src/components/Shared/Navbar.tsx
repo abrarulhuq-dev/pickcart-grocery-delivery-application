@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useGlobaleSearch } from "../../hooks/useGlobaleSearch";
+import { useAppDispatch, useAppSelector } from "../../hooks/useRedux";
+import { CartCount, toggleCart } from "../../features/cart/store/cartSlice";
 
 export default function Navbar() {
   const user: {
@@ -27,14 +29,18 @@ export default function Navbar() {
     avatar: "https://picsum.photos/200/300",
   };
 
+  const dispatch = useAppDispatch();
+    const cartCount = useAppSelector(CartCount);
+
 
 
   // Global Search Hook
   const { search, setSearch, handleSearch } = useGlobaleSearch();
-  const { expandSidebar, cartcout } = {
-    expandSidebar: () => {},
-    cartcout: 0,
-  };
+
+  
+
+
+  
 
 
 
@@ -86,11 +92,11 @@ export default function Navbar() {
           </form>
 
           <div className="flex items-center gap-3">
-            <button className="relative" onClick={expandSidebar}>
+            <button className="relative" onClick={() => dispatch(toggleCart())}>
               <ShoppingCartIcon className="size-5 text-zinc-900" />
-              {cartcout > 0 && (
-                <span className="absolute -top-3 -right-1 w-4 h-4 rounded-full bg-app-orange text-white text-[10px] font-medium flex items-center justify-center">
-                  {cartcout}
+              {cartCount > 0 && (
+                <span className="absolute -top-3 -right-3 w-4 h-4 rounded-full bg-app-orange text-white text-[10px] font-medium flex items-center justify-center">
+                  {cartCount}
                 </span>
               )}
             </button>

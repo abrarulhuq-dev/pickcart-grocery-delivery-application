@@ -1,6 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import type { Product } from "../../types";
 import { Plus, Star } from "lucide-react";
+import { useAppDispatch } from "../../hooks/useRedux";
+import { addToCart } from "../../features/cart/store/cartSlice";
 
 type Props = {
   product: Product;
@@ -10,9 +12,13 @@ export default function Card({ product }: Props) {
   const currency = "₹";
   const nagivate = useNavigate();
 
-  const {addTocart} = {
-    addTocart: (_data: Product) => {}
-  }
+  const dispatch = useAppDispatch();
+
+  const addTocart = (product: Product) => {
+    dispatch(addToCart(product));
+  };
+
+ 
   return (
     <div
       key={product._id}
