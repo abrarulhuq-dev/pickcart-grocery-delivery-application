@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import type { Product } from "../../types";
 import { Plus, Star } from "lucide-react";
 import { useAppDispatch } from "../../hooks/useRedux";
-import { addToCart } from "../../features/cart/store/cartSlice";
+import { addToCart, openCart } from "../../features/cart/store/cartSlice";
 
 type Props = {
   product: Product;
@@ -13,6 +13,7 @@ export default function Card({ product }: Props) {
   const nagivate = useNavigate();
 
   const dispatch = useAppDispatch();
+
 
   const addTocart = (product: Product) => {
     dispatch(addToCart(product));
@@ -87,6 +88,7 @@ export default function Card({ product }: Props) {
           onClick={(e) => {
             e.stopPropagation();
             addTocart(product);
+            dispatch(openCart());
           }}
           >
             <Plus className="size-3.5" />
