@@ -1,0 +1,1 @@
+export {default as ProductComponents} from "./components/Products";
