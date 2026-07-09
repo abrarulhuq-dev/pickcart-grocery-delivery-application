@@ -7,7 +7,7 @@ import CategoriesSidebar from "./CategoriesSidebar";
 import { SlidersHorizontal } from "lucide-react";
 import ProductSort from "./ProductSort";
 import GlobalLoader from "../../../components/Global/GlobalLoader";
-import Card from "./Card";
+import Card from "../../../components/ProductCard/Card";
 import MobileFilter from "./MobileFilter";
 
 export default function Products() {

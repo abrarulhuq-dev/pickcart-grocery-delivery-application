@@ -1,8 +1,8 @@
 import { useNavigate } from "react-router-dom";
-import type { Product } from "../../../types";
+import type { Product } from "../../types";
 import { Plus, Star } from "lucide-react";
-import { useAppDispatch } from "../../../hooks/useRedux";
-import { addToCart, openCart } from "../../cart/store/cartSlice";
+import { useAppDispatch } from "../../hooks/useRedux";
+import { addToCart, openCart } from "../../features/cart/store/cartSlice";
 
 type Props = {
   product: Product;

@@ -1,7 +1,8 @@
+import { FlashDeals } from "../features/FlashDeals"
 
 const FlashDeal = () => {
   return (
-    <div>FlashDeal</div>
+    <FlashDeals />
   )
 }
 

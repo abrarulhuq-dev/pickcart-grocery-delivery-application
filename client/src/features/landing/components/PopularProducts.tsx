@@ -3,7 +3,7 @@ import { dummyProducts } from "../../../assets/assets";
 import { ArrowRightIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Product } from "../../../types";
-import Card from "../../product/components/Card";
+import Card from "../../../components/ProductCard/Card";
 
 export default function PopularProducts() {
   const [products, setProducts] = useState<Product[]>([]);

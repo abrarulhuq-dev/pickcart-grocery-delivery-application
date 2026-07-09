@@ -1,0 +1,1 @@
+export {default as FlashDeals  } from "./components/FlashDeals";
