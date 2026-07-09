@@ -30,7 +30,7 @@ export default function MobileFilter({
       />
       <div className="fixed bottom-0 left-0 right-0 w-full h-2/3 overflow-y-auto no-scrollbar bg-white z-50 rounded-t-2xl animate-slide-in-up">
        <div className="flex items-center justify-between border-b border-app-border py-6 px-4">        
-            <h3 className="text-base font-semibold text-app-green">
+            <h3 className="text-lg font-semibold text-app-green">
                 Filters
             </h3>
             <XIcon className="size-5" onClick={() => setOpen(false)}/>

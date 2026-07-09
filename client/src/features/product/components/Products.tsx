@@ -120,7 +120,7 @@ export default function Products() {
 
           {/* Product List */}
           {loading ? (
-            <GlobalLoader loading={loading} />
+            <GlobalLoader loading={true} />
           ) : products.length === 0 ? (
             <div className="text-center py-16">
               <p className="text-lg font-semibold text-app-green mb-2">
