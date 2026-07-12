@@ -1,7 +1,8 @@
+import { Productpage } from "../features/productPage"
 
 const ProductPage = () => {
   return (
-    <div>ProductPage</div>
+    <Productpage />
   )
 }
 

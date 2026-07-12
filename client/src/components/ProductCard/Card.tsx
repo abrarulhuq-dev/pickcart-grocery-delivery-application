@@ -3,6 +3,7 @@ import type { Product } from "../../types";
 import { Plus, Star } from "lucide-react";
 import { useAppDispatch } from "../../hooks/useRedux";
 import { addToCart, openCart } from "../../features/cart/store/cartSlice";
+import Badge from "./Badge";
 
 type Props = {
   product: Product;
@@ -36,9 +37,7 @@ export default function Card({ product }: Props) {
 
         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 ">
           {product.discount > 0 && (
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase bg-app-orange text-white">
-              {product.discount}% OFF
-            </span>
+           <Badge product={product} />
           )}
         </div>
       </div>

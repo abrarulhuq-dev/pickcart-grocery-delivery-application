@@ -1,0 +1,1 @@
+export { default as Productpage } from "./components/ProductDetails";

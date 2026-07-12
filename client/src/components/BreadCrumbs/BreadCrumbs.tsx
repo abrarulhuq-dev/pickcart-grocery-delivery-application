@@ -1,5 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
+import { cn } from "../../lib/utils";
 
 interface breadcrumbs {
     name: string;
@@ -9,17 +10,17 @@ interface breadcrumbs {
 
 type BreadCrumbsProps = {
     breadcrumbs: breadcrumbs[];
+    className?: string
 };
 
-export default function BreadCrumbs({ breadcrumbs }: BreadCrumbsProps) {
+export default function BreadCrumbs({ breadcrumbs, className }: BreadCrumbsProps) {
 
   
 
     const navigate = useNavigate();
 
     const navigateTo = (href: string) => {
-        // Implement navigation logic here, e.g., using React Router's useHistory or useNavigate
-        console.log(`Navigating to ${href}`);
+     
         navigate(href);
     }
 
@@ -27,7 +28,7 @@ export default function BreadCrumbs({ breadcrumbs }: BreadCrumbsProps) {
   
 
   return (
-    <nav className="flex flex-wrap items-center space-x-2 text-sm text-app-text-light font-medium">
+    <nav className={cn("flex flex-wrap items-center space-x-2 text-sm text-app-text-light font-medium", className)}>
       <button type="button" aria-label="Home" onClick={() => navigateTo("/")}>
         <svg
           width="32"
