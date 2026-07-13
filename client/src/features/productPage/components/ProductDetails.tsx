@@ -8,6 +8,7 @@ import BreadCrumbs from "../../../components/BreadCrumbs/BreadCrumbs";
 import BackButton from "../../../components/Button/BackButton";
 import DetailSection from "./DetailSection";
 import Feedback from "./Feedback";
+import RelatedProduct from "./RelatedProduct";
 
 export default function ProductDetails() {
   const { id } = useParams();
@@ -96,7 +97,9 @@ export default function ProductDetails() {
         handleCart={handleCart}
       />
       {product.reviewCount > 0 && <Feedback product={product} />}
-      
+      {RelatedProducts.length > 0 && (
+        <RelatedProduct relatedProducts={RelatedProducts} label={CategoryLabel} />
+      )}
     </div>
   );
 }
