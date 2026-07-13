@@ -17,7 +17,7 @@ export default function Card({ product }: Props) {
 
 
   const addTocart = (product: Product) => {
-    dispatch(addToCart(product));
+    dispatch(addToCart({ product }));
   };
 
  

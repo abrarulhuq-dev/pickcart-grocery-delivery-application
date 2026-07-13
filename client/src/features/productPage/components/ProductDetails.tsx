@@ -7,13 +7,13 @@ import GlobalLoader from "../../../components/Global/GlobalLoader";
 import BreadCrumbs from "../../../components/BreadCrumbs/BreadCrumbs";
 import BackButton from "../../../components/Button/BackButton";
 import DetailSection from "./DetailSection";
+import Feedback from "./Feedback";
 
 export default function ProductDetails() {
-  const currency = "₹";
   const { id } = useParams();
   const nagivate = useNavigate();
-
   const dispatch = useAppDispatch();
+
   const item = useAppSelector((state) => state.cart.items);
 
   const [product, setProduct] = useState<Product | null>(null);
@@ -45,6 +45,29 @@ export default function ProductDetails() {
 
   const CategoryLabel = product.category.replace(/-/g, " ");
 
+  const handleQuantity = (type: string) => {
+    if (incart) {
+      if (type === "inc") {
+        dispatch({ type: "cart/increaseQuantity", payload: product._id });
+      } else {
+        dispatch({ type: "cart/decreaseQuantity", payload: product._id });
+      }
+    } else {
+      if (type === "inc") {
+        setLocalQuantity(localQuantity + 1);
+      } else {
+        setLocalQuantity(Math.max(1, localQuantity - 1));
+      }
+    }
+  };
+
+  const handleCart = () => {
+    dispatch({
+      type: "cart/addToCart",
+      payload: { product, quantity: localQuantity },
+    });
+  };
+
   const breadCrumbs = [
     {
       name: "Products",
@@ -63,8 +86,17 @@ export default function ProductDetails() {
   return (
     <div className="max-w-7xl mx-auto layout-x py-6">
       <BreadCrumbs className="mb-6" breadcrumbs={breadCrumbs} />
-      <BackButton className="mb-6" text="Back"  />
-      <DetailSection product={product} />
+      <BackButton className="mb-6" text="Back" />
+      <DetailSection
+        product={product}
+        label={CategoryLabel}
+        quantity={displayQuantity}
+        iscart={incart}
+        handleQuantity={handleQuantity}
+        handleCart={handleCart}
+      />
+      {product.reviewCount > 0 && <Feedback product={product} />}
+      
     </div>
   );
 }
