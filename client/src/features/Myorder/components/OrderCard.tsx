@@ -14,7 +14,7 @@ export default function OrderCard({ order } : Props) {
   return (
     <Link
       key={order._id}
-      to={`/order/${order._id}`}
+      to={`/orders/${order._id}`}
       className="block max-w-4xl rounded-2xl bg-white p-5 hover:shadow  transition-all"
     >
       <div className="flex items-start justify-between mb-3">

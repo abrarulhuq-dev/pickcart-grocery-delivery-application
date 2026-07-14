@@ -1,7 +1,8 @@
+import { OrderTracking } from "../features/OrderTracking"
 
 const OrderTrack = () => {
   return (
-    <div>OrderTrack</div>
+    <OrderTracking />
   )
 }
 

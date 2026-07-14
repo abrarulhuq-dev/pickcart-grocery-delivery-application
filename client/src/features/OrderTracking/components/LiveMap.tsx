@@ -4,8 +4,15 @@ import { iconsForLeafpad } from "../../../assets/assets";
 import L from "leaflet";
 import { useEffect } from "react";
 import "leaflet/dist/leaflet.css";
+import type { Order } from "../../../types";
 
-export default function LiveMap({ order, liveLocation }: { order: any, liveLocation: any }) {
+
+type Location = {
+    lat: number;
+    lng: number;
+};
+
+export default function LiveMap({ order, liveLocation }: { order: Order, liveLocation: Location | null }) {
 
     // Custom delivery truck icon
     const truckIcon = new L.Icon({
