@@ -1,7 +1,8 @@
+import { Orderpage } from "../features/Myorder"
 
 const Myorder = () => {
   return (
-    <div>Myorder</div>
+    <Orderpage />
   )
 }
 
