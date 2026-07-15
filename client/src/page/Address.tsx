@@ -1,7 +1,8 @@
+import { Addresspage } from "../features/Address"
 
 const Address = () => {
   return (
-    <div>Address</div>
+    <Addresspage />
   )
 }
 
