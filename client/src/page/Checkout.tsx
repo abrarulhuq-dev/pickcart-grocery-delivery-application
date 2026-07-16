@@ -1,7 +1,8 @@
+import { CheckoutPage } from "../features/Checkout"
 
 const Checkout = () => {
   return (
-    <div>Checkout</div>
+    <CheckoutPage />
   )
 }
 
