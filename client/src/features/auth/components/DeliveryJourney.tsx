@@ -14,30 +14,11 @@ const BRAND = {
   blue: "#2563EB",
   bg: "#F8FAFC",
   text: "#0F172A",
+  primary : "#0F6E56;"
 };
 
 
 
-const TRANSITION = {
-  duration: 1.2,
-  ease: [0.22, 1, 0.36, 1],
-};
-
-const PIN_TRANSITION = {
-  duration: 1.6,
-  repeat: Infinity,
-  ease: "easeInOut",
-};
-
-const TRAIL_TRANSITION = {
-  duration: 1.2,
-  repeat: Infinity,
-};
-
-const PIN_SIZE = {
-  width: 16,
-  height: 16,
-};
 
 export default function DeliveryJourney() {
   const [active, setActive] = useState(2);
@@ -76,7 +57,7 @@ export default function DeliveryJourney() {
       {/* Journey track */}
       <div className="relative h-32">
         {/* Base line */}
-        <div className="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+        <div className="absolute left-6 right-6 top-1/2 -translate-y-3.5 h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
           <motion.div
             className="h-full rounded-full"
             style={{
@@ -137,7 +118,7 @@ export default function DeliveryJourney() {
 
             {/* Bike chip */}
             <motion.div
-              className="relative grid place-items-center w-12 h-12 rounded-full bg-gradient-to-br from-[#2563EB] to-[#1d4ed8] shadow-[0_10px_30px_-5px_rgba(37,99,235,0.6)] ring-4 ring-white"
+              className="relative grid place-items-center w-12 h-12 rounded-full bg-linear-to-br from-[#2563EB] to-[#1d4ed8] shadow-[0_10px_30px_-5px_rgba(37,99,235,0.6)] ring-4 ring-white"
               animate={{ rotate: [0, -3, 0, 3, 0] }}
               transition={{ duration: 0.8, repeat: Infinity }}
             >
@@ -147,7 +128,7 @@ export default function DeliveryJourney() {
         </div>
 
         {/* Checkpoints */}
-        <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex justify-between px-0">
+        <div className="absolute inset-x-0 top-1/2 -translate-y-10 flex justify-between px-0">
           {STEPS.map((step, i) => {
             const Icon = step.icon;
             const done = i < active;
@@ -162,7 +143,7 @@ export default function DeliveryJourney() {
                   animate={{
                     borderColor: done || current ? BRAND.green : "#e2e8f0",
                     boxShadow: current
-                      ? `0 0 0 6px ${BRAND.green}25`
+                      ? `0 0 0 10px ${BRAND.green}25`
                       : done
                         ? `0 6px 16px -4px ${BRAND.green}55`
                         : "0 2px 6px -2px rgba(15,23,42,0.08)",
