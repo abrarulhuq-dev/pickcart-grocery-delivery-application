@@ -1,8 +1,9 @@
+import { PickCartLogin } from "../features/auth"
 
 const Login = () => {
   return (
     <div>
-      login
+      <PickCartLogin />
     </div>
   )
 }
