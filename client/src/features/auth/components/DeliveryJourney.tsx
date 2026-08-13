@@ -1,6 +1,7 @@
 import { Bike, Home, MapPin, Package, ShoppingCart } from "lucide-react";
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
+import { BRAND } from "../hooks/brandColor";
 
 const STEPS = [
   { id: 0, label: "Picked", icon: ShoppingCart },
@@ -9,13 +10,6 @@ const STEPS = [
   { id: 3, label: "Delivered", icon: Home },
 ];
 
-const BRAND = {
-  green: "#22C55E",
-  blue: "#2563EB",
-  bg: "#F8FAFC",
-  text: "#0F172A",
-  primary : "#0F6E56;"
-};
 
 
 
