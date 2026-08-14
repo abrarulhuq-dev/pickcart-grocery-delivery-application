@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import type { Product } from "../types";
+import type { Product } from "../../types";
 import { Link, useSearchParams } from "react-router-dom";
-import { dummyProducts } from "../assets/assets";
-import BreadCrumbs from "../components/BreadCrumbs/BreadCrumbs";
-import GlobalLoader from "../components/Global/GlobalLoader";
-import Card from "../components/ProductCard/Card";
+import { dummyProducts } from "../../assets/assets";
+import BreadCrumbs from "../../components/BreadCrumbs/BreadCrumbs";
+import GlobalLoader from "../../components/Global/GlobalLoader";
+import Card from "../../components/ProductCard/Card";
 import { Search } from "lucide-react";
 
 const SreachResult = () => {

@@ -1,4 +1,4 @@
-import { PickCartLogin } from "../features/auth"
+import { PickCartLogin } from "../../features/auth"
 
 const Login = () => {
   return (

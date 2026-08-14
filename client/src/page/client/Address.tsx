@@ -1,4 +1,4 @@
-import { Addresspage } from "../features/Address"
+import { Addresspage } from "../../features/Address"
 
 const Address = () => {
   return (

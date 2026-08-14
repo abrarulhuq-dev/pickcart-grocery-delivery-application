@@ -1,4 +1,4 @@
-import { FlashDeals } from "../features/FlashDeals"
+import { FlashDeals } from "../../features/FlashDeals"
 
 const FlashDeal = () => {
   return (

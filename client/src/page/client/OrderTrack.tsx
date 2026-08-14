@@ -1,4 +1,4 @@
-import { OrderTracking } from "../features/OrderTracking"
+import { OrderTracking } from "../../features/OrderTracking"
 
 const OrderTrack = () => {
   return (

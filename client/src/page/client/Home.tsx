@@ -1,4 +1,4 @@
-import { Feature, HeroSection,AppPromoBanner,Newletters,Category,PopularProducts } from "../features/landing";
+import { Feature, HeroSection,AppPromoBanner,Newletters,Category,PopularProducts } from "../../features/landing";
 
 
 const Home = () => {

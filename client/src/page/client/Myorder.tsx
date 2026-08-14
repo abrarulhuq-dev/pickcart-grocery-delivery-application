@@ -1,4 +1,4 @@
-import { Orderpage } from "../features/Myorder"
+import { Orderpage } from "../../features/Myorder"
 
 const Myorder = () => {
   return (

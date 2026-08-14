@@ -1,4 +1,4 @@
-import { CheckoutPage } from "../features/Checkout"
+import { CheckoutPage } from "../../features/Checkout"
 
 const Checkout = () => {
   return (

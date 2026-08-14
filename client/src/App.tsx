@@ -1,17 +1,17 @@
 import { Toaster } from "react-hot-toast";
 import { Route, Routes } from "react-router-dom";
-import Login from "./page/Login";
-import Products from "./page/Products";
-import ProductPage from "./page/ProductPage";
-import SreachResult from "./page/SreachResult";
-import FlashDeal from "./page/FlashDeal";
-import Checkout from "./page/Checkout";
-import Myorder from "./page/Myorder";
-import OrderTrack from "./page/OrderTrack";
-import Address from "./page/Address";
+import Login from "./page/client/Login";
+import Products from "./page/client/Products";
+import ProductPage from "./page/client/ProductPage";
+import SreachResult from "./page/client/SreachResult";
+import FlashDeal from "./page/client/FlashDeal";
+import Checkout from "./page/client/Checkout";
+import Myorder from "./page/client/Myorder";
+import OrderTrack from "./page/client/OrderTrack";
+import Address from "./page/client/Address";
 import RouteProtect from "./components/Protected/RouteProtect";
-import Home from "./page/Home";
-import AppLayout from "./page/AppLayout";
+import Home from "./page/client/Home";
+import AppLayout from "./page/client/AppLayout";
 
 const App = () => {
   return (
