@@ -31,26 +31,28 @@ import { BRAND } from "../hooks/brandColor";
 export function PickCartLogin() {
   return (
     <main
-      className="relative layout-x  overflow-hidden"
+      className="relative overflow-hidden"
       style={{ color: BRAND.text }}
     >
+
+      
       {/* Ambient background blobs */}
       <div
         className="absolute -top-40 -left-40 w-[520px] h-[520px] rounded-full opacity-40"
-        style={{ background: `radial-gradient(circle, ${BRAND.primary}55, transparent 60%)` }}
+        style={{ background: `radial-gradient(circle, ${BRAND.green}55, transparent 60%)` }}
       />
 
       <div
         className="absolute -top-10 -right-20 w-[520px] h-[520px] rounded-full opacity-40"
-        style={{ background: `radial-gradient(circle, ${BRAND.primary}55, transparent 60%)` }}
+        style={{ background: `radial-gradient(circle, ${BRAND.green}55, transparent 60%)` }}
       />
       <div
-        className="absolute -bottom-40 right-1/3 w-[600px] h-[600px] rounded-full opacity-30"
-        style={{ background: `radial-gradient(circle, ${BRAND.secondary}55, transparent 60%)` }}
+        className="absolute -bottom-40 right-1/4 w-[600px] h-[600px] rounded-full opacity-40"
+        style={{ background: `radial-gradient(circle, ${BRAND.blue}55, transparent 60%)` }}
       />
       <Particles />
 
-      <div className="relative grid lg:grid-cols-2 min-h-screen">
+      <div className="relative grid lg:grid-cols-2 layout-x min-h-screen">
         {/* Left — Hero */}
         <section className="hidden lg:flex flex-col justify-between p-10 xl:p-14">
           <header className="flex items-center gap-2.5">
@@ -89,7 +91,7 @@ export function PickCartLogin() {
                 to your door.
               </h2>
               <p className="mt-4 text-slate-500 text-[15px] leading-relaxed max-w-md">
-                Watch your order journey from warehouse to doorstep — every checkpoint, in real time.
+                Watch your order journey from warehouse to doorstep every checkpoint, in real time.
               </p>
             </motion.div>
 

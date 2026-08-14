@@ -21,8 +21,8 @@ export default function Particles() {
               height: size,
               background:
                 i % 2 === 0
-                  ? `${BRAND.primary}55`
-                  : `${BRAND.secondary}40`,
+                  ? `${BRAND.green}55`
+                  : `${BRAND.blue}40`,
               filter: "blur(0.5px)",
             }}
             animate={{ y: [-20, -600], opacity: [0, 1, 0] }}

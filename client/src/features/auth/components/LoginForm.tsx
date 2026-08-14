@@ -70,9 +70,9 @@ export default function LoginForm() {
         <div>
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-slate-700">Password</label>
-            <a className="text-xs font-semibold text-[#2563EB] hover:underline" href="#">
+            {/* <a className="text-xs font-semibold text-[#2563EB] hover:underline" href="#">
               Forgot Password?
-            </a>
+            </a> */}
           </div>
           <div className="relative mt-1.5">
             <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
