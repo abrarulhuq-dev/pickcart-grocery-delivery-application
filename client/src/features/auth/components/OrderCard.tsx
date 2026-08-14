@@ -14,7 +14,7 @@ export default function OrderCard() {
       {/* Glow */}
       <div
         className="absolute -top-20 -right-20 w-48 h-48 rounded-full opacity-30"
-        style={{ background: `radial-gradient(circle, ${BRAND.blue}, transparent 70%)` }}
+        style={{ background: `radial-gradient(circle, ${BRAND.secondary}, transparent 70%)` }}
       />
       <div className="flex items-start justify-between gap-4 relative">
         <div>
@@ -23,7 +23,7 @@ export default function OrderCard() {
           </p>
           <h4 className="text-lg font-bold text-[#0F172A] mt-0.5">#PC-2485</h4>
         </div>
-        <span className="px-3 py-1.5 rounded-full text-[11px] font-bold text-white bg-linear-to-r from-[#2563EB] to-[#1d4ed8] shadow-lg shadow-blue-500/30">
+        <span className="px-3 py-1.5 rounded-full text-[11px] font-bold text-white bg-app-primary shadow-lg shadow-app-primary/30">
           Out for Delivery
         </span>
       </div>

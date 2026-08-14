@@ -25,7 +25,7 @@ export default function Logo({ LogoclassName, NameclassName, footer }: props) {
           loading="lazy"
         />
       )}
-      <span className={cn("text-[22px] font-medium", NameclassName)}>
+      <span className={cn("text-[22px] font-medium tracking-tight", NameclassName)}>
         Pickcart
       </span>
     </div>

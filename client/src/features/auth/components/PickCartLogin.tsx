@@ -16,15 +16,11 @@ import DeliveryJourney from "./DeliveryJourney";
 import OrderCard from "./OrderCard";
 import Particles from "./Particle";
 import LoginForm from "./LoginForm";
+import Logo from "../../../components/Global/logo";
+import { BRAND } from "../hooks/brandColor";
 
 
 
-const BRAND = {
-  green: "#22C55E",
-  blue: "#2563EB",
-  bg: "#F8FAFC",
-  text: "#0F172A",
-};
 
 
 
@@ -35,17 +31,22 @@ const BRAND = {
 export function PickCartLogin() {
   return (
     <main
-      className="relative w-full layout-x  overflow-hidden"
-      style={{ backgroundColor: BRAND.bg, color: BRAND.text }}
+      className="relative layout-x  overflow-hidden"
+      style={{ color: BRAND.text }}
     >
       {/* Ambient background blobs */}
       <div
         className="absolute -top-40 -left-40 w-[520px] h-[520px] rounded-full opacity-40"
-        style={{ background: `radial-gradient(circle, ${BRAND.green}55, transparent 60%)` }}
+        style={{ background: `radial-gradient(circle, ${BRAND.primary}55, transparent 60%)` }}
+      />
+
+      <div
+        className="absolute -top-10 -right-20 w-[520px] h-[520px] rounded-full opacity-40"
+        style={{ background: `radial-gradient(circle, ${BRAND.primary}55, transparent 60%)` }}
       />
       <div
         className="absolute -bottom-40 right-1/3 w-[600px] h-[600px] rounded-full opacity-30"
-        style={{ background: `radial-gradient(circle, ${BRAND.blue}55, transparent 60%)` }}
+        style={{ background: `radial-gradient(circle, ${BRAND.secondary}55, transparent 60%)` }}
       />
       <Particles />
 
@@ -53,7 +54,7 @@ export function PickCartLogin() {
         {/* Left — Hero */}
         <section className="hidden lg:flex flex-col justify-between p-10 xl:p-14">
           <header className="flex items-center gap-2.5">
-            <div className="grid place-items-center w-11 h-11 rounded-2xl bg-gradient-to-br from-[#22C55E] to-[#16a34a] shadow-lg shadow-green-500/30">
+            {/* <div className="grid place-items-center w-11 h-11 rounded-2xl bg-gradient-to-br from-[#22C55E] to-[#16a34a] shadow-lg shadow-green-500/30">
               <Leaf className="w-5 h-5 text-white" />
             </div>
             <div>
@@ -61,7 +62,8 @@ export function PickCartLogin() {
               <p className="text-[11px] text-slate-500 -mt-0.5">
                 Pick Fresh. Track Live. Receive Fast.
               </p>
-            </div>
+            </div> */}
+            <Logo LogoclassName="w-6 h-6" NameclassName="text-lg font-bold tracking-tight" />
           </header>
 
           <div className="flex-1 flex flex-col justify-center max-w-xl mx-auto w-full py-12">
