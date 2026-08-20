@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { PackageIcon, UsersIcon, ShoppingBagIcon, AlertTriangleIcon } from "lucide-react";
-import Loading from "../../components/Loading";
 import { dummyAdminDashboardData, statusColors } from "../../assets/assets";
+import GlobalLoader from "../../components/Global/GlobalLoader";
 
 interface Stats {
     totalOrders: number;
@@ -35,7 +35,7 @@ export default function AdminDashboard() {
         ]
         : [];
 
-    if (loading) return <Loading />
+    if (loading) return <GlobalLoader loading />
 
     return (
         <div className="space-y-6">

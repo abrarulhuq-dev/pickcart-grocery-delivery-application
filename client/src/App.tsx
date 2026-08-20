@@ -12,6 +12,15 @@ import Address from "./page/client/Address";
 import RouteProtect from "./components/Protected/RouteProtect";
 import Home from "./page/client/Home";
 import AppLayout from "./page/client/AppLayout";
+import AdminLayout from "./page/admin/AdminLayout";
+import AdminDashboard from "./page/admin/AdminDashboard";
+import AdminProducts from "./page/admin/AdminProducts";
+import AdminProductForm from "./page/admin/AdminProductForm";
+import AdminOrders from "./page/admin/AdminOrders";
+import AdminDeliveryPartners from "./page/admin/AdminDeliveryPartners";
+import DeliveryLayout from "./page/delivery/DeliveryLayout";
+import DeliveryLogin from "./page/delivery/DeliveryLogin";
+import DeliveryDashboard from "./page/delivery/DeliveryDashboard";
 
 const App = () => {
   return (
@@ -47,6 +56,23 @@ const App = () => {
             <Route path="addresses" element={<Address />} />
           </Route>
         </Route>
+
+        {/* Admin pages */}
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<AdminDashboard />} />
+          <Route path="products" element={<AdminProducts />} />
+          <Route path="products/new" element={<AdminProductForm />} />
+          <Route path="orders" element={<AdminOrders />} />
+          <Route path="delivery-partners" element={<AdminDeliveryPartners />} />
+        </Route>
+
+        {/* Delivery partner pages */}
+        <Route path="/delivery/login" element={<DeliveryLogin />} />
+        <Route path="/delivery" element={<DeliveryLayout />}>
+          <Route index element={<DeliveryDashboard />} />
+        </Route>
+
+        <Route path="*" element={<div>404 Not Found</div>} />
       </Routes>
     </>
   );

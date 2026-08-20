@@ -3,9 +3,9 @@ import { PackageIcon, NavigationIcon } from "lucide-react";
 import OtpModal from "../../components/Delivery/OtpModal";
 import CancelModal from "../../components/Delivery/CancelModal";
 import DeliveryOrderCard from "../../components/Delivery/DeliveryOrderCard";
-import Loading from "../../components/Loading";
 import type { Order } from "../../types";
 import { dummyDashboardOrdersData } from "../../assets/assets";
+import GlobalLoader from "../../components/Global/GlobalLoader";
 
 export default function DeliveryDashboard() {
 
@@ -76,7 +76,7 @@ export default function DeliveryDashboard() {
 
             {/* Orders */}
             {loading ? (
-                <Loading />
+                <GlobalLoader loading />
             ) : orders.length === 0 ? (
                 <div className="text-center py-16 bg-white rounded-2xl border border-app-border">
                     <PackageIcon className="size-12 text-app-border mx-auto mb-3" />

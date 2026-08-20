@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { TruckIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import type { DeliveryPartner } from "../../types";
-import Loading from "../../components/Loading";
 import { dummyDashboardOrdersData, dummyDeliveryPartnerData } from "../../assets/assets";
+import GlobalLoader from "../../components/Global/GlobalLoader";
 
 export default function AdminOrders() {
 
@@ -52,7 +52,7 @@ export default function AdminOrders() {
         Cancelled: "bg-red-100 text-red-800",
     };
 
-    if (loading) return <Loading />
+    if (loading) return <GlobalLoader loading />
 
     return (
         <>

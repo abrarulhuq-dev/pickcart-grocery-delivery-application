@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { PlusIcon, EditIcon, XIcon } from "lucide-react";
 import type { Product } from "../../types";
-import Loading from "../../components/Loading";
 import { dummyProducts } from "../../assets/assets";
+import GlobalLoader from "../../components/Global/GlobalLoader";
 
 export default function AdminProducts() {
 
@@ -28,7 +28,7 @@ export default function AdminProducts() {
         console.log(id);
     };
 
-    if (loading) return <Loading />
+    if (loading) return <GlobalLoader loading={loading} />
 
     return (
         <>

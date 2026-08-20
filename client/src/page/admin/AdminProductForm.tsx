@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeftIcon } from "lucide-react";
 import { categoriesData, dummyProducts } from "../../assets/assets";
-import Loading from "../../components/Loading";
+import GlobalLoader from "../../components/Global/GlobalLoader";
 
 export default function AdminProductForm() {
     const { id } = useParams();
@@ -49,7 +49,7 @@ export default function AdminProductForm() {
                     <h2 className="text-xl font-semibold text-zinc-900">{isEdit ? "Edit Product" : "New Product"}</h2>
                 </div>
                 {loading ? (
-                    <Loading />
+                    <GlobalLoader loading />
                 ) : (
                     <form onSubmit={handleSubmit} className="p-6 space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
