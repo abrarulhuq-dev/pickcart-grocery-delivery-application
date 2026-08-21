@@ -2,7 +2,7 @@ import { appPromoBannerData, assets } from "../../../assets/assets";
 
 export default function AppPromoBanner() {
   return (
-    <section className="max-w-7xl mx-auto layout-x py-5 my-14 bg-app-primary rounded-2xl">
+    <section className="max-w-7xl mx-auto layout-x py-5 my-14 bg-app-primary-dark rounded-2xl">
       <div className="flex flex-col md:flex-row items-center justify-between gap-8 xl:px-10">
         {/* Left side content */}
         <div className="text-center md:text-left">

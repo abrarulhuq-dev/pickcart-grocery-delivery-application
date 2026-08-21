@@ -34,7 +34,7 @@ export default function Banner() {
     <>
       {" "}
       {BannerVisiable && (
-        <div className="bg-linear-to-r from-app-primary   to-app-secondary text-white text-xs sm:text-sm relative overflow-hidden">
+        <div className="bg-linear-to-r from-app-primary   to-app-primary-dark text-white text-xs sm:text-sm relative overflow-hidden">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2  flex-center gap-6">
             {/* <p key={current} className="animate-fade-in transition-opacity duration-500 text-sm ">
               {announcements[current] === " Welcome to PickCart" ? (
