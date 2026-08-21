@@ -23,9 +23,10 @@
     --color-app-success: #22c55e;
     --color-app-error: #ef4444;
     --color-app-warning: #f59e0b;
-    --color-app-primary: #0F6E56;
-    --color-app-primary-dark: #085041;
-    --color-app-secondary: #D85A30;
+    /* --color-app-primary: #0F6E56; */
+    --color-app-primary: #22c55e;
+    --color-app-primary-dark: #16a34a;
+    --color-app-secondary: #2563eb;
 
     --font-sans: "Outfit", sans-serif;
     --font-serif: "DM Serif Display", serif;
