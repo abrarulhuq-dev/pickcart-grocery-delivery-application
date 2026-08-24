@@ -1,7 +1,8 @@
-import React, { useState } from 'react'
+import  { useState } from 'react'
 import { motion } from "framer-motion";
-import { Bike, Eye, EyeOff, Leaf, Mail , Lock } from 'lucide-react';
+import { Bike, Eye, EyeOff, Mail , Lock } from 'lucide-react';
 import { BRAND } from '../hooks/brandColor';
+import Logo from '../../../components/Global/logo';
 
 
 
@@ -30,18 +31,22 @@ function GoogleIcon() {
 
 export default function LoginForm() {
   const [show, setShow] = useState(false);
+  const [signUp, setSignUp] = useState(false);
+
+  
+
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      className="w-full max-w-md rounded-[24px] bg-white/70 backdrop-blur-2xl border border-white/80 shadow-[0_30px_80px_-30px_rgba(15,23,42,0.25)] p-8 sm:p-10"
+      className="w-full max-w-md rounded-3xl bg-white/70 backdrop-blur-2xl border border-white/80 shadow-[0_30px_80px_-30px_rgba(15,23,42,0.25)] p-8 sm:p-10"
     >
-      <div className="flex items-center gap-2 mb-8 lg:hidden">
-        <div className="grid place-items-center w-10 h-10 rounded-xl bg-gradient-to-br from-[#22C55E] to-[#16a34a] shadow-lg shadow-green-500/30">
-          <Leaf className="w-5 h-5 text-white" />
-        </div>
-        <span className="text-xl font-bold tracking-tight text-[#0F172A]">PickCart</span>
+
+      
+      <div className=" mb-8 lg:hidden">
+        <Logo LogoclassName="w-5 h-5" />
       </div>
 
       <h1 className="text-3xl sm:text-[34px] font-bold tracking-tight text-[#0F172A] leading-tight">
