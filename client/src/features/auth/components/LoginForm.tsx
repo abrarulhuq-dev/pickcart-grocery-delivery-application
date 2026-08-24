@@ -49,12 +49,12 @@ export default function LoginForm() {
         <Logo LogoclassName="w-5 h-5" />
       </div>
 
-      <h1 className="text-3xl sm:text-[34px] font-bold tracking-tight text-[#0F172A] leading-tight">
+      {/* <h1 className="text-3xl sm:text-[34px] font-bold tracking-tight text-[#0F172A] leading-tight">
         Welcome Back
       </h1>
       <p className="text-sm text-slate-500 mt-2">
         Sign in to track your fresh deliveries in real time.
-      </p>
+      </p> */}
 
       <form
         className="mt-8 space-y-4"
