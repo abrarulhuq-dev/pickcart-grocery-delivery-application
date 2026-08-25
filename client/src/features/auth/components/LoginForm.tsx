@@ -1,10 +1,9 @@
-import  { useState } from 'react'
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { Bike, Eye, EyeOff, Mail , Lock } from 'lucide-react';
-import { BRAND } from '../hooks/brandColor';
-import Logo from '../../../components/Global/logo';
-
-
+import { Bike, Eye, EyeOff, Mail, Lock } from "lucide-react";
+import { BRAND } from "../hooks/brandColor";
+import Logo from "../../../components/Global/logo";
+import { getPasswordStrength } from "../utils/getPSV";
 
 function GoogleIcon() {
   return (
@@ -32,111 +31,277 @@ function GoogleIcon() {
 export default function LoginForm() {
   const [show, setShow] = useState(false);
   const [signUp, setSignUp] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const strength = getPasswordStrength(password);
 
-  
 
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      className="w-full max-w-md rounded-3xl bg-white/70 backdrop-blur-2xl border border-white/80 shadow-[0_30px_80px_-30px_rgba(15,23,42,0.25)] p-8 sm:p-10"
-    >
-
-      
-      <div className=" mb-8 lg:hidden">
-        <Logo LogoclassName="w-5 h-5" />
-      </div>
-
-      <h1 className="text-3xl sm:text-[34px] font-bold tracking-tight text-[#0F172A] leading-tight">
-        Welcome Back
-      </h1>
-      <p className="text-sm text-slate-500 mt-2">
-        Sign in to track your fresh deliveries in real time.
-      </p>
-
-      <form
-        className="mt-8 space-y-4"
-        onSubmit={(e) => e.preventDefault()}
-      >
-        <div>
-          <label className="text-xs font-semibold text-slate-700">Email</label>
-          <div className="relative mt-1.5">
-            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="email"
-              placeholder="you@pickcart.com"
-              className="w-full h-12 pl-11 pr-4 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
-            />
+    <>
+      {signUp ? (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-md rounded-3xl bg-white/70 backdrop-blur-2xl border border-white/80 shadow-[0_30px_80px_-30px_rgba(15,23,42,0.25)] p-8 sm:p-10"
+        >
+          <div className=" mb-8 lg:hidden">
+            <Logo LogoclassName="w-5 h-5" />
           </div>
-        </div>
 
-        <div>
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-slate-700">Password</label>
-            {/* <a className="text-xs font-semibold text-[#2563EB] hover:underline" href="#">
+          <h1 className="text-3xl sm:text-[34px] font-bold tracking-tight text-[#0F172A] leading-tight">
+            Welcome! To Pickcart
+          </h1>
+          <p className="text-sm text-slate-500 mt-2">
+            Create an account to shop fresh, the simple way.
+          </p>
+
+          <form className="mt-8 space-y-4" onSubmit={(e) => e.preventDefault()}>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">
+                Name
+              </label>
+              <div className="relative mt-1.5">
+                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="John Doe"
+                  className="w-full h-12 pl-11 pr-4 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-700">
+                Email
+              </label>
+              <div className="relative mt-1.5">
+                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="email"
+                  placeholder="you@pickcart.com"
+                  onChange={(e) => setEmail(e.target.value)}
+                  value={email}
+                  className="w-full h-12 pl-11 pr-4 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-700">
+                  Password
+                </label>
+                {/* <a className="text-xs font-semibold text-[#2563EB] hover:underline" href="#">
               Forgot Password?
             </a> */}
-          </div>
-          <div className="relative mt-1.5">
-            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type={show ? "text" : "password"}
-              placeholder="••••••••"
-              className="w-full h-12 pl-11 pr-11 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
-            />
-            <button
-              type="button"
-              onClick={() => setShow((s) => !s)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+              </div>
+              <div className="relative mt-1.5">
+                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type={show ? "text" : "password"}
+                  placeholder="••••••••"
+                  onChange={(e) => setPassword(e.target.value)}
+                  value={password}
+                  className="w-full h-12 pl-11 pr-11 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShow((s) => !s)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                >
+                  {show ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {password && (
+              <div className="mt-3 w-full">
+                <div className="flex gap-1 mt-2">
+                  {[1, 2, 3, 4].map((level) => (
+                    <div
+                      key={level}
+                      className={`h-1 flex-1 rounded transition-all duration-300 ${
+                        level <= strength.level ? strength.color : "bg-gray-200"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <p className="text-sm font-medium">
+                  <span
+                    className={
+                      strength.level === 1
+                        ? "text-red-500"
+                        : strength.level === 2
+                          ? "text-orange-500"
+                          : strength.level === 3
+                            ? "text-yellow-500"
+                            : "text-green-500"
+                    }
+                  >
+                    {strength.label}
+                  </span>
+                </p>
+              </div>
+            )}
+
+            <motion.button
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.985 }}
+              type="submit"
+              className="relative w-full h-12 rounded-2xl text-white font-semibold text-sm overflow-hidden group"
+              style={{
+                background: `linear-gradient(135deg, ${BRAND.green} 0%, #16a34a 50%, ${BRAND.blue} 130%)`,
+                boxShadow: `0 14px 30px -10px ${BRAND.green}80`,
+              }}
             >
-              {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
+              <span className="relative flex items-center justify-center gap-2">
+                Track &amp; Login
+                <Bike className="w-4 h-4" />
+              </span>
+              <span className="absolute inset-0 bg-white/20 translate-x-[-120%] group-hover:translate-x-[120%] transition-transform duration-700" />
+            </motion.button>
+          </form>
+
+          <div className="relative my-6 flex items-center">
+            <div className="flex-1 h-px bg-slate-200" />
+            <span className="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              or
+            </span>
+            <div className="flex-1 h-px bg-slate-200" />
           </div>
-        </div>
 
-        <motion.button
-          whileHover={{ scale: 1.01 }}
-          whileTap={{ scale: 0.985 }}
-          type="submit"
-          className="relative w-full h-12 rounded-2xl text-white font-semibold text-sm overflow-hidden group"
-          style={{
-            background: `linear-gradient(135deg, ${BRAND.green} 0%, #16a34a 50%, ${BRAND.blue} 130%)`,
-            boxShadow: `0 14px 30px -10px ${BRAND.green}80`,
-          }}
+          <button
+            type="button"
+            className="w-full h-12 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition flex items-center justify-center gap-3 text-sm font-semibold text-[#0F172A]"
+          >
+            <GoogleIcon />
+            Continue with Google
+          </button>
+
+          <p className="text-center text-sm text-slate-500 mt-6">
+            Already part of the PickCart?{" "}
+            <span
+              className="font-semibold text-[#22C55E] hover:underline cursor-pointer"
+              onClick={() => setSignUp(false)}
+            >
+              Login
+            </span>
+          </p>
+        </motion.div>
+      ) : (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-md rounded-3xl bg-white/70 backdrop-blur-2xl border border-white/80 shadow-[0_30px_80px_-30px_rgba(15,23,42,0.25)] p-8 sm:p-10"
         >
-          <span className="relative flex items-center justify-center gap-2">
-            Track &amp; Login
-            <Bike className="w-4 h-4" />
-          </span>
-          <span className="absolute inset-0 bg-white/20 translate-x-[-120%] group-hover:translate-x-[120%] transition-transform duration-700" />
-        </motion.button>
-      </form>
+          <div className=" mb-8 lg:hidden">
+            <Logo LogoclassName="w-5 h-5" />
+          </div>
 
-      <div className="relative my-6 flex items-center">
-        <div className="flex-1 h-px bg-slate-200" />
-        <span className="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-          or
-        </span>
-        <div className="flex-1 h-px bg-slate-200" />
-      </div>
+          <h1 className="text-3xl sm:text-[34px] font-bold tracking-tight text-[#0F172A] leading-tight">
+            Welcome Back
+          </h1>
+          <p className="text-sm text-slate-500 mt-2">
+            Sign in to track your fresh deliveries in real time.
+          </p>
 
-      <button
-        type="button"
-        className="w-full h-12 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition flex items-center justify-center gap-3 text-sm font-semibold text-[#0F172A]"
-      >
-        <GoogleIcon />
-        Continue with Google
-      </button>
+          <form className="mt-8 space-y-4" onSubmit={(e) => e.preventDefault()}>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">
+                Email
+              </label>
+              <div className="relative mt-1.5">
+                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="email"
+                  placeholder="you@pickcart.com"
+                  className="w-full h-12 pl-11 pr-4 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
+                />
+              </div>
+            </div>
 
-      <p className="text-center text-sm text-slate-500 mt-6">
-        New to PickCart?{" "}
-        <a className="font-semibold text-[#22C55E] hover:underline" href="#">
-          Create Account
-        </a>
-      </p>
-    </motion.div>
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-700">
+                  Password
+                </label>
+                {/* <a className="text-xs font-semibold text-[#2563EB] hover:underline" href="#">
+              Forgot Password?
+            </a> */}
+              </div>
+              <div className="relative mt-1.5">
+                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type={show ? "text" : "password"}
+                  placeholder="••••••••"
+                  className="w-full h-12 pl-11 pr-11 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShow((s) => !s)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                >
+                  {show ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <motion.button
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.985 }}
+              type="submit"
+              className="relative w-full h-12 rounded-2xl text-white font-semibold text-sm overflow-hidden group"
+              style={{
+                background: `linear-gradient(135deg, ${BRAND.green} 0%, #16a34a 50%, ${BRAND.blue} 130%)`,
+                boxShadow: `0 14px 30px -10px ${BRAND.green}80`,
+              }}
+            >
+              <span className="relative flex items-center justify-center gap-2">
+                Track &amp; Login
+                <Bike className="w-4 h-4" />
+              </span>
+              <span className="absolute inset-0 bg-white/20 translate-x-[-120%] group-hover:translate-x-[120%] transition-transform duration-700" />
+            </motion.button>
+          </form>
+
+          <div className="relative my-6 flex items-center">
+            <div className="flex-1 h-px bg-slate-200" />
+            <span className="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              or
+            </span>
+            <div className="flex-1 h-px bg-slate-200" />
+          </div>
+
+          <button
+            type="button"
+            className="w-full h-12 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition flex items-center justify-center gap-3 text-sm font-semibold text-[#0F172A]"
+          >
+            <GoogleIcon />
+            Continue with Google
+          </button>
+
+          <p className="text-center text-sm text-slate-500 mt-6">
+            New to PickCart?{" "}
+            <span
+              className="font-semibold text-app-primary hover:underline cursor-pointer"
+              onClick={() => setSignUp(true)}
+            >
+              Create Account
+            </span>
+          </p>
+        </motion.div>
+      )}
+    </>
   );
 }
-

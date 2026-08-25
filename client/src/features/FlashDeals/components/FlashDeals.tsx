@@ -24,7 +24,7 @@ export default function FlashDeals() {
 
       <div className="max-w-7xl mx-auto layout-x py-8">
         {loading ? (
-          <GlobalLoader loading={loading} />
+          <GlobalLoader />
         ) : product.length === 0 ? (
           <div className="text-center py-16">
             <Zap className="size-16 text-app-border mx-auto mb-4" />
