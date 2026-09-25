@@ -1,5 +1,5 @@
 import { Outlet, useNavigate } from "react-router-dom";
-import { LogOutIcon, TruckIcon } from "lucide-react";
+import { Leaf, LogOutIcon, TruckIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { DeliveryPartner } from "../../types";
 import { dummyDeliveryPartnerData } from "../../assets/assets";
@@ -23,9 +23,10 @@ export default function DeliveryLayout() {
             {/* Top Bar */}
             <header className="bg-white border-b border-app-border sticky top-0 z-40">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+                    
                     <div className="flex items-center gap-2">
-                        <TruckIcon className="size-6 text-app-green" />
-                        <span className="text-lg font-semibold text-app-green">Instacart Delivery</span>
+                        <Leaf className="size-6 text-app-primary" />
+                        <span className="text-lg font-semibold">Pickcart Delivery</span>
                     </div>
                     <div className="flex items-center gap-3">
                         <span className="text-sm font-medium text-zinc-600">{partner.name}</span>

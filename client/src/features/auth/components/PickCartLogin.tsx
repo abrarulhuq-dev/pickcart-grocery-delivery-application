@@ -6,6 +6,7 @@ import LoginForm from "./LoginForm";
 import Logo from "../../../components/Global/logo";
 import { BRAND } from "../hooks/brandColor";
 import { Leaf } from "lucide-react";
+import { Link } from "react-router-dom";
 
 export function PickCartLogin() {
   return (
@@ -32,13 +33,15 @@ export function PickCartLogin() {
       />
       <Particles />
 
-      <div className="relative grid lg:grid-cols-2 layout-x min-h-screen">
+      <div className="relative grid lg:grid-cols-2  layout-x min-h-screen">
         {/* Left — Hero */}
         <section className="hidden lg:flex flex-col justify-between p-10 xl:p-14">
+          <Link to="/" className="cursor-pointer"> 
           <Logo
             LogoclassName="w-5 h-5"
+            
           />
-
+        </Link>
           <div className="flex-1 flex flex-col justify-center max-w-xl mx-auto w-full py-12">
             <motion.div
               initial={{ opacity: 0, y: 20 }}

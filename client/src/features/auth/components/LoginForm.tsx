@@ -93,9 +93,7 @@ export default function LoginForm() {
                 <label className="text-xs font-semibold text-slate-700">
                   Password
                 </label>
-                {/* <a className="text-xs font-semibold text-[#2563EB] hover:underline" href="#">
-              Forgot Password?
-            </a> */}
+               
               </div>
               <div className="relative mt-1.5">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -161,8 +159,8 @@ export default function LoginForm() {
               }}
             >
               <span className="relative flex items-center justify-center gap-2">
-                Track &amp; Login
-                <Bike className="w-4 h-4" />
+                 Sign Up
+                {/* <Bike className="w-4 h-4" /> */}
               </span>
               <span className="absolute inset-0 bg-white/20 translate-x-[-120%] group-hover:translate-x-[120%] transition-transform duration-700" />
             </motion.button>
@@ -268,8 +266,8 @@ export default function LoginForm() {
               }}
             >
               <span className="relative flex items-center justify-center gap-2">
-                Track &amp; Login
-                <Bike className="w-4 h-4" />
+                 Login
+                {/* <Bike className="w-4 h-4" /> */}
               </span>
               <span className="absolute inset-0 bg-white/20 translate-x-[-120%] group-hover:translate-x-[120%] transition-transform duration-700" />
             </motion.button>
