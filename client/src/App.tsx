@@ -21,6 +21,7 @@ import AdminDeliveryPartners from "./page/admin/AdminDeliveryPartners";
 import DeliveryLayout from "./page/delivery/DeliveryLayout";
 import DeliveryLogin from "./page/delivery/DeliveryLogin";
 import DeliveryDashboard from "./page/delivery/DeliveryDashboard";
+import AdminLogin from "./page/admin/AdminLogic";
 
 const App = () => {
   return (
@@ -58,6 +59,7 @@ const App = () => {
         </Route>
 
         {/* Admin pages */}
+        <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<AdminDashboard />} />
           <Route path="products" element={<AdminProducts />} />
