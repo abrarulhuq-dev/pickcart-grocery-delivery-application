@@ -4,7 +4,7 @@ import App from "./App.tsx";
 import { BrowserRouter } from "react-router-dom";
 import { Provider } from "react-redux";
 import { store } from "./store/store.ts";
-import QueryProvider from "./utils/QueryProvider.tsx";
+import QueryProvider from "./lib/QueryProvider.tsx";
 
 createRoot(document.getElementById("root")!).render(
   <QueryProvider>
