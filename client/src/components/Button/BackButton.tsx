@@ -1,6 +1,6 @@
 import { ArrowLeftIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { cn } from "../../utils/utils";
+import { cn } from "../../lib/utils";
 
 type Props = {
   text: string;
