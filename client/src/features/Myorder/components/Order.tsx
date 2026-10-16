@@ -3,7 +3,7 @@ import type { Order } from "../../../types";
 import { Link, useSearchParams } from "react-router-dom";
 import { dummyDashboardOrdersData } from "../../../assets/assets";
 import { useAppDispatch } from "../../../hooks/useRedux";
-import { clearCart } from "../../cart/store/cartSlice";
+import { clearCart } from "../../../store/cartSlice";
 import GlobalLoader from "../../../components/Global/GlobalLoader";
 import {
   ArrowRightIcon,

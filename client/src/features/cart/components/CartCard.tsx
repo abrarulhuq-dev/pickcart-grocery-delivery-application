@@ -1,7 +1,7 @@
 import { MinusIcon, PlusIcon, TrashIcon } from "lucide-react";
 import { useAppDispatch } from "../../../hooks/useRedux";
 import type { CartItem } from "../../../types";
-import { decreaseQuantity, increaseQuantity, removeFromCart } from "../store/cartSlice";
+import { decreaseQuantity, increaseQuantity, removeFromCart } from "../../../store/cartSlice";
 
 type CartCardProps = {
   item: CartItem;

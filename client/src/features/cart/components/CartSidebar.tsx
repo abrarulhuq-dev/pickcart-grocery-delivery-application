@@ -1,6 +1,6 @@
 import { ArrowRightIcon, ShoppingBagIcon, XIcon } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "../../../hooks/useRedux";
-import { CartCount, CartTotal, closeCart } from "../store/cartSlice";
+import { CartCount, CartTotal, closeCart } from "../../../store/cartSlice";
 import CartCard from "./CartCard";
 import { useNavigate } from "react-router-dom";
 export default function CartSidebar() {

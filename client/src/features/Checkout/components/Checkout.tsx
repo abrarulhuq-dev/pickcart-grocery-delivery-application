@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../../../hooks/useRedux";
 import { dummyAddressData } from "../../../assets/assets";
-import { CartTotal } from "../../cart/store/cartSlice";
+import { CartTotal } from "../../../store/cartSlice";
 import type { Address } from "../../../types";
 import {
   CheckIcon,

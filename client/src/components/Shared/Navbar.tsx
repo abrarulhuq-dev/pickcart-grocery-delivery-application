@@ -16,7 +16,7 @@ import {
 import { useState } from "react";
 import { useGlobaleSearch } from "../../hooks/useGlobaleSearch";
 import { useAppDispatch, useAppSelector } from "../../hooks/useRedux";
-import { CartCount, toggleCart } from "../../features/cart/store/cartSlice";
+import { CartCount, toggleCart } from "../../store/cartSlice";
 
 export default function Navbar() {
   const user: {

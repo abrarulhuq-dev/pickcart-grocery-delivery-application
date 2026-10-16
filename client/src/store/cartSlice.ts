@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { CartItem, Product } from "../../../types";
-import type { RootState } from "../../../store/store";
+import type { CartItem, Product } from "../types";
+import type { RootState } from "../lib/store";
 
 type CartState = {
   isCartOpen: boolean;
