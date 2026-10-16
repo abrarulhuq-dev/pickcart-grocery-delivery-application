@@ -35,7 +35,7 @@ export default function ProductDetails() {
   }, [id, nagivate]);
 
   if (loading) {
-    return <GlobalLoader loading={true} />;
+    return <GlobalLoader />;
   }
 
   if (!product) return null;

@@ -13,15 +13,11 @@ type AddToCartPayload = {
   quantity?: number;
 };
 
-const loadCart = (): CartItem[] => {
-  const storedCart = localStorage.getItem("cart");
 
-  return storedCart ? JSON.parse(storedCart) : [];
-};
 
 const initialState: CartState = {
   isCartOpen: false,
-  items: loadCart(),
+  items: [],
 };
 
 const cartSlice = createSlice({

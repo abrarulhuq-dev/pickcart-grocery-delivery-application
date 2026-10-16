@@ -1,10 +1,25 @@
 import { configureStore } from "@reduxjs/toolkit";
 import cartReducer from "../store/cartSlice";
+import userReducer from "../store/userSlice";
+import type { CartItem } from "../types";
+
+const loadCart = (): CartItem[] => {
+  const storedCart = localStorage.getItem("cart");
+
+  return storedCart ? JSON.parse(storedCart) : [];
+};
 
 export const store = configureStore({
   reducer: {
-    cart :  cartReducer
-  },  
+    cart :  cartReducer,
+    user: userReducer,
+  },
+  preloadedState: {
+    cart: {
+      isCartOpen: false,
+      items: loadCart(),
+    },
+  }
 });
 
 store.subscribe(() => {

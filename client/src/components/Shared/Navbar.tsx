@@ -19,41 +19,23 @@ import { useAppDispatch, useAppSelector } from "../../hooks/useRedux";
 import { CartCount, toggleCart } from "../../store/cartSlice";
 
 export default function Navbar() {
-  const user: {
-    name: string;
-    email: string;
-    avatar?: string;
-  } | null = {
-    name: "John Doe",
-    email: "johndoe@example.com",
-    avatar: "https://picsum.photos/200/300",
-  };
-
+  //Rudex Global StateManagement
   const dispatch = useAppDispatch();
-    const cartCount = useAppSelector(CartCount);
-
-
+  const user = useAppSelector((state) => state.user);
+  const cartCount = useAppSelector(CartCount);
 
   // Global Search Hook
   const { search, setSearch, handleSearch } = useGlobaleSearch();
 
-  
-
-
-  
-
-
-
   const [openUserMenu, setOpenUserMenu] = useState(false);
   const navigate = useNavigate();
 
-
   const handleLogout = () => {
+    dispatch({ type: "user/clearUser" });
     setOpenUserMenu(false);
     navigate("/");
     // call custom logout function hooks
   };
-
 
   return (
     <nav className="bg-white sticky top-0 z-50 border-b border-app-border">
@@ -78,7 +60,10 @@ export default function Navbar() {
             </Link>
           </div>
 
-          <form className="hidden sm:flex flex-1 max-w-sm text-xs sm:text-sm" onSubmit={handleSearch}>
+          <form
+            className="hidden sm:flex flex-1 max-w-sm text-xs sm:text-sm"
+            onSubmit={handleSearch}
+          >
             <div className="relative w-full">
               <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 size-4" />
               <input
@@ -91,7 +76,7 @@ export default function Navbar() {
             </div>
           </form>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <button className="relative" onClick={() => dispatch(toggleCart())}>
               <ShoppingCartIcon className="size-5 text-zinc-900" />
               {cartCount > 0 && (
@@ -102,27 +87,32 @@ export default function Navbar() {
             </button>
 
             <div className="relative">
-              {user ? (
-                <button onClick={()=> setOpenUserMenu(!openUserMenu)} className="flex items-center gap-2 p-2 cursor-pointer">
-                  {user?.avatar ? (
+              {user.isAuthenticated ? (
+                <button
+                  onClick={() => setOpenUserMenu(!openUserMenu)}
+                  className="flex items-center gap-2 p-2 cursor-pointer"
+                >
+                  {user.user?.avatar ? (
                     <img
-                      src={user?.avatar}
-                      alt={user?.name}
+                      src={user.user?.avatar}
+                      alt={user.user?.name}
                       className="size-8 rounded-full"
                     />
                   ) : (
                     <div className="size-8 rounded-full bg-app-primary flex items-center justify-center text-zinc-600">
-                      {user?.name.charAt(0).toUpperCase()}
+                      {user.user?.name.charAt(0).toUpperCase()}
                     </div>
                   )}
 
-                  <ChevronDownIcon className={`size-4 ${openUserMenu && "rotate-180 transition-all"}`}  />
+                  <ChevronDownIcon
+                    className={`size-4 ${openUserMenu && "rotate-180 transition-all"}`}
+                  />
                 </button>
               ) : (
                 <div className="flex items-center gap-2">
                   <Link
                     to="/login"
-                    className="hidden sm:flex items-center gap-2 text-sm font-medium bg-app-secondary py-2 px-4 rounded-full text-white cursor-pointer"
+                    className="hidden sm:flex items-center gap-2 text-sm font-medium bg-app-orange py-2 px-4 rounded-full text-white cursor-pointer"
                   >
                     <User className="size-5 " />
                     Login
@@ -143,14 +133,19 @@ export default function Navbar() {
 
               {openUserMenu && (
                 <>
-                  <div className="fixed inset-0 z-40" onClick={() => setOpenUserMenu(false)} />
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setOpenUserMenu(false)}
+                  />
                   <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-app-border py-2 z-50 animate-fade-in">
-                    {user && (
+                    {user.user && (
                       <div className="px-4 py-2 border-b border-app-border">
                         <p className="text-sm font-medium text-zinc-900">
-                          {user?.name}
+                          {user.user?.name}
                         </p>
-                        <p className="text-xs text-zinc-500">{user?.email}</p>
+                        <p className="text-xs text-zinc-500">
+                          {user.user?.email}
+                        </p>
                       </div>
                     )}
                     <div onClick={() => setOpenUserMenu(false)}>
@@ -161,7 +156,7 @@ export default function Navbar() {
                         </Link>
                       )}
 
-                      {user && (
+                      {user.isAuthenticated && (
                         <>
                           <Link to="/orders" className="dropdown-link">
                             <PackageIcon size={16} />
@@ -174,7 +169,10 @@ export default function Navbar() {
                         </>
                       )}
 
-                      <Link to="/products" className="dropdown-link-responsive ">
+                      <Link
+                        to="/products"
+                        className="dropdown-link-responsive "
+                      >
                         <ArrowUpRightIcon size={16} />
                         All Products
                       </Link>
@@ -183,7 +181,7 @@ export default function Navbar() {
                         Deals
                       </Link>
 
-                      {user && (
+                      {user.isAuthenticated && (
                         <div className="border-t border-app-border pt-1">
                           <button
                             className="flex items-center gap-3 py-2.5 px-4 text-sm text-app-error hover:bg-red-50 w-full transition-colors"
