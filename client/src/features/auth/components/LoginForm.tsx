@@ -4,6 +4,9 @@ import { Bike, Eye, EyeOff, Mail, Lock } from "lucide-react";
 import { BRAND } from "../hooks/brandColor";
 import Logo from "../../../components/Global/logo";
 import { getPasswordStrength } from "../utils/getPSV";
+import { useAuth } from "../../../hooks/useAuth";
+import toast from "react-hot-toast";
+import { useNavigate } from "react-router-dom";
 
 function GoogleIcon() {
   return (
@@ -29,11 +32,33 @@ function GoogleIcon() {
 }
 
 export default function LoginForm() {
+
+  const { login } = useAuth();
+  const navigate = useNavigate();
+
   const [show, setShow] = useState(false);
   const [signUp, setSignUp] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const strength = getPasswordStrength(password);
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    const response = await login(email, password);
+    
+    if (response.status === 'success') {
+      // Handle successful login 
+      toast.success(response.message);
+      navigate("/");
+
+
+    }else {
+      // Handle login error
+      toast.error(response.message);
+    }
+   
+  }
 
 
 
@@ -210,7 +235,7 @@ export default function LoginForm() {
             Sign in to track your fresh deliveries in real time.
           </p>
 
-          <form className="mt-8 space-y-4" onSubmit={(e) => e.preventDefault()}>
+          <form className="mt-8 space-y-4" onSubmit={handleSubmit}>
             <div>
               <label className="text-xs font-semibold text-slate-700">
                 Email
@@ -219,6 +244,9 @@ export default function LoginForm() {
                 <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <input
                   type="email"
+                  onChange={(e) => setEmail(e.target.value)}
+                  value={email}
+                  required
                   placeholder="you@pickcart.com"
                   className="w-full h-12 pl-11 pr-4 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
                 />
@@ -239,6 +267,9 @@ export default function LoginForm() {
                 <input
                   type={show ? "text" : "password"}
                   placeholder="••••••••"
+                  onChange={(e) => setPassword(e.target.value)}
+                  value={password}
+                  required
                   className="w-full h-12 pl-11 pr-11 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
                 />
                 <button
