@@ -1,4 +1,3 @@
-import { Setuser } from "../store/userSlice";
 import { useAppDispatch } from "./useRedux";
 
 export const useAuth = () => {
