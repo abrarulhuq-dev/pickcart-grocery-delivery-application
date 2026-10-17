@@ -32,35 +32,48 @@ function GoogleIcon() {
 }
 
 export default function LoginForm() {
-
-  const { login } = useAuth();
+  const { login, register } = useAuth();
   const navigate = useNavigate();
 
   const [show, setShow] = useState(false);
   const [signUp, setSignUp] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [name, setName] = useState<string>("");
+  const [email, setEmail] = useState<string>("");
+  const [password, setPassword] = useState<string>("");
   const strength = getPasswordStrength(password);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (
+    e: React.FormEvent<HTMLFormElement>,
+    type: string,
+  ) => {
     e.preventDefault();
 
-    const response = await login(email, password);
-    
-    if (response.status === 'success') {
-      // Handle successful login 
-      toast.success(response.message);
-      navigate("/");
+    if (type === "register") {
+      const response = await register(name, email, password);
 
+      if (response.status === "success") {
+        // Handle successful login
+        toast.success(response.message);
+        navigate("/");
+      } else {
+        // Handle login error
+        toast.error(response.message);
+      }
+      return;
+    } else if (type === "login") {
+      const response = await login(email, password);
 
-    }else {
-      // Handle login error
-      toast.error(response.message);
+      if (response.status === "success") {
+        // Handle successful login
+        toast.success(response.message);
+        navigate("/");
+      } else {
+        // Handle login error
+        toast.error(response.message);
+      }
+      return;
     }
-   
-  }
-
-
+  };
 
   return (
     <>
@@ -82,7 +95,10 @@ export default function LoginForm() {
             Create an account to shop fresh, the simple way.
           </p>
 
-          <form className="mt-8 space-y-4" onSubmit={(e) => e.preventDefault()}>
+          <form
+            className="mt-8 space-y-4"
+            onSubmit={(e) => handleSubmit(e, "register")}
+          >
             <div>
               <label className="text-xs font-semibold text-slate-700">
                 Name
@@ -92,6 +108,9 @@ export default function LoginForm() {
                 <input
                   type="text"
                   placeholder="John Doe"
+                  onChange={(e) => setName(e.target.value)}
+                  value={name}
+                  required
                   className="w-full h-12 pl-11 pr-4 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
                 />
               </div>
@@ -108,6 +127,7 @@ export default function LoginForm() {
                   placeholder="you@pickcart.com"
                   onChange={(e) => setEmail(e.target.value)}
                   value={email}
+                  required
                   className="w-full h-12 pl-11 pr-4 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
                 />
               </div>
@@ -118,7 +138,6 @@ export default function LoginForm() {
                 <label className="text-xs font-semibold text-slate-700">
                   Password
                 </label>
-               
               </div>
               <div className="relative mt-1.5">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -127,6 +146,7 @@ export default function LoginForm() {
                   placeholder="••••••••"
                   onChange={(e) => setPassword(e.target.value)}
                   value={password}
+                  required
                   className="w-full h-12 pl-11 pr-11 rounded-2xl bg-white/80 border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none transition focus:border-[#22C55E] focus:ring-4 focus:ring-[#22C55E]/15"
                 />
                 <button
@@ -184,7 +204,7 @@ export default function LoginForm() {
               }}
             >
               <span className="relative flex items-center justify-center gap-2">
-                 Sign Up
+                Sign Up
                 {/* <Bike className="w-4 h-4" /> */}
               </span>
               <span className="absolute inset-0 bg-white/20 translate-x-[-120%] group-hover:translate-x-[120%] transition-transform duration-700" />
@@ -235,7 +255,10 @@ export default function LoginForm() {
             Sign in to track your fresh deliveries in real time.
           </p>
 
-          <form className="mt-8 space-y-4" onSubmit={handleSubmit}>
+          <form
+            className="mt-8 space-y-4"
+            onSubmit={(event) => handleSubmit(event, "login")}
+          >
             <div>
               <label className="text-xs font-semibold text-slate-700">
                 Email
@@ -297,7 +320,7 @@ export default function LoginForm() {
               }}
             >
               <span className="relative flex items-center justify-center gap-2">
-                 Login
+                Login
                 {/* <Bike className="w-4 h-4" /> */}
               </span>
               <span className="absolute inset-0 bg-white/20 translate-x-[-120%] group-hover:translate-x-[120%] transition-transform duration-700" />

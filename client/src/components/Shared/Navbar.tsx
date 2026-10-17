@@ -17,6 +17,7 @@ import { useState } from "react";
 import { useGlobaleSearch } from "../../hooks/useGlobaleSearch";
 import { useAppDispatch, useAppSelector } from "../../hooks/useRedux";
 import { CartCount, toggleCart } from "../../store/cartSlice";
+import { useAuth } from "../../hooks/useAuth";
 
 export default function Navbar() {
   //Rudex Global StateManagement
@@ -26,15 +27,15 @@ export default function Navbar() {
 
   // Global Search Hook
   const { search, setSearch, handleSearch } = useGlobaleSearch();
+  const {logout} = useAuth();
 
   const [openUserMenu, setOpenUserMenu] = useState(false);
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    dispatch({ type: "user/clearUser" });
+    logout(); // call custom logout function hooks
     setOpenUserMenu(false);
     navigate("/");
-    // call custom logout function hooks
   };
 
   return (
