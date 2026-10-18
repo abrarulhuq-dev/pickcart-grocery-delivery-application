@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Bike, Eye, EyeOff, Mail, Lock } from "lucide-react";
+import { Eye, EyeOff, Mail, Lock } from "lucide-react";
 import { BRAND } from "../hooks/brandColor";
 import Logo from "../../../components/Global/logo";
 import { getPasswordStrength } from "../utils/getPSV";
