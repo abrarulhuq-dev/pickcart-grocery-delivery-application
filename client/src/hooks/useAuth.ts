@@ -1,7 +1,8 @@
-import { useAppDispatch } from "./useRedux";
+import { useAppDispatch, useAppSelector } from "./useRedux";
 
 export const useAuth = () => {
   const dispatch = useAppDispatch();
+  const user = useAppSelector((state) => state.user);
 
   const register = async (Name: string, Email: string, Password: string) => {
     try {
@@ -63,5 +64,6 @@ export const useAuth = () => {
     register,
     login,
     logout,
+    user,
   };
 };

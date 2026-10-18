@@ -22,12 +22,11 @@ import { useAuth } from "../../hooks/useAuth";
 export default function Navbar() {
   //Rudex Global StateManagement
   const dispatch = useAppDispatch();
-  const user = useAppSelector((state) => state.user);
   const cartCount = useAppSelector(CartCount);
 
   // Global Search Hook
   const { search, setSearch, handleSearch } = useGlobaleSearch();
-  const {logout} = useAuth();
+  const {logout, user} = useAuth();
 
   const [openUserMenu, setOpenUserMenu] = useState(false);
   const navigate = useNavigate();
