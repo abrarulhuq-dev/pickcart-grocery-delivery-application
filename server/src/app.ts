@@ -1,0 +1,37 @@
+import express, { Request, Response } from "express";
+import cors from "cors";  
+import helmet from "helmet";  
+import { env } from "./Config/env.js";
+
+import healthRoutes from "./routes/health.routes.js";
+import { errorHandler } from "./middlewares/error.middleware.js";
+
+
+const app = express();
+
+
+app.disable("x-powered-by"); // Disable the "X-Powered-By" header for security reasons
+app.use(helmet()); // Use helmet middleware to enhance security by setting various HTTP headers
+
+
+app.use(cors({
+    origin: env.FRONTEND_URL, // Allow requests only from the specified frontend URL
+    credentials: true
+}));
+
+
+app.use(express.json( {limit : "1mb" } ));
+
+app.use("/api/health", healthRoutes);
+
+app.use((_req : Request, res : Response) => {
+  res.status(404).json({
+    success: false,
+    message: "Route not found"
+  });
+});
+
+app.use(errorHandler);
+
+
+export default app;
