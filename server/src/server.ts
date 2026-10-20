@@ -12,6 +12,7 @@ async function startServer() {
       console.log(`Server API running at http://localhost:${env.PORT}`);
     });
 
+    // Graceful shutdown function
     const shutdown = (signal: string) => {
       console.log(`${signal} received. Shutting down...`);
 

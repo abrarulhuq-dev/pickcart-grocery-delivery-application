@@ -8,6 +8,8 @@ const envSchema = z.object({
     .default("development"),
 
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+  JWT_ACCESS_SECRET: z.string().min(1),
+  GOOGLE_CLIENT_ID: z.string().min(1),
 
   DATABASE_URL: z.string().min(1),
   DATABASE_URL_UNPOOLED : z.string().min(1),
