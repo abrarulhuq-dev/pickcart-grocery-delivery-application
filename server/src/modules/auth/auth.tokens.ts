@@ -21,21 +21,21 @@ export function createAccessToken(user: {
     },
     env.JWT_ACCESS_SECRET,
     {
-      algorithm: "HS256",
-      subject: user._id,
-      expiresIn: ACCESS_TOKEN_TTL,
-      issuer: "ecommerce-api",
-      audience: "ecommerce-client",
-    },
+      algorithm: "HS256", // Hashing algorithm
+      subject: user._id, // The subject of the token
+      expiresIn: ACCESS_TOKEN_TTL, // The token will expire in 15 minutes
+      issuer: "pickcart-api", // The issuer of the token
+      audience: "pickcart-client", // The audience of the token
+    }, 
   );
 }
 
 // Verifies the signature and standard claims
 export function VerifyAccessToken(token: string): AccessTokenPayload {
   const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, {
-    algorithms: ["HS256"],
-    issuer: "ecommerce-api",
-    audience: "ecommerce-client",
+    algorithms: ["HS256"], // Hashing algorithm 
+    issuer: "pickcart-api",
+    audience: "pickcart-client",
   });
 
   if (
