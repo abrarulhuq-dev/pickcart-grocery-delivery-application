@@ -83,7 +83,7 @@ export async function registerUser(
     });
 
     return await createAuthenticatedSession(user, metadata);
-    
+
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
