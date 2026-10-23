@@ -2,7 +2,7 @@ import { RequestHandler } from "express";
 import { env } from "../../Config/env.js";
 import { REFRESH_TOKEN_TTL_MS } from "./auth.tokens.js";
 import { loginSchema, registerSchema } from "./auth.validation.js";
-import { loginUser, registerUser } from "./auth.services.js";
+import { AuthServiceError, loginUser, refreshAuthenticatedSession, registerUser } from "./auth.services.js";
 
 const REFRESH_TOKEN_NAME = "refreshToken";
 
@@ -81,6 +81,70 @@ export const loginController: RequestHandler = async (req, res, next) => {
     });
   } catch (error) {
     console.log(error)
+    return next(error);
+  }
+};
+
+
+
+export const refreshController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  const rawRefreshToken: unknown = req.cookies?.refreshToken;
+
+  if (
+    typeof rawRefreshToken !== "string" ||
+    rawRefreshToken.length === 0
+  ) {
+    res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/api/auth",
+    });
+
+    return res.status(401).json({
+      success: false,
+      message: "Refresh token required",
+    });
+  }
+
+  try {
+    const result = await refreshAuthenticatedSession(
+      rawRefreshToken,
+      {
+        userAgent: req.get("user-agent") ?? undefined,
+        ipAddress: req.ip,
+      },
+    );
+
+    res.cookie("refreshToken", result.refreshToken, {
+      httpOnly: true,
+      secure: env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/api/auth",
+      maxAge: REFRESH_TOKEN_TTL_MS,
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        user: result.user,
+        accessToken: result.accessToken,
+      },
+    });
+  } catch (error) {
+    if (error instanceof AuthServiceError) {
+      res.clearCookie("refreshToken", {
+        httpOnly: true,
+        secure: env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/api/auth",
+      });
+    }
+
     return next(error);
   }
 };

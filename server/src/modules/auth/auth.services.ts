@@ -1,6 +1,6 @@
 import { Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
-import { RequestMetadata, SafeUser } from "../../types/types.js";
+import { RequestMetadata, SafeUser, SessionMetadata } from "../../types/types.js";
 import {
   createAccessToken,
   createRefreshToken,
@@ -30,12 +30,12 @@ async function createAuthenticatedSession(
   user: SafeUser,
   metadata: RequestMetadata,
 ) {
-  const refreshToken = createRefreshToken();
+  const refreshToken = createRefreshToken(); // create a new refresh token
 
   await prisma.refreshSession.create({
     data: {
       userId: user.id,
-      tokenHash: hashRefreshToken(refreshToken),
+      tokenHash: hashRefreshToken(refreshToken), // hash the refresh token
       expiresAt: getRefreshTokenExpiry(),
       userAgent: metadata.useragent?.slice(0, 500),
       ipAddress: metadata.ipAddress?.slice(0, 100),
@@ -129,4 +129,93 @@ export async function loginUser(
 
     return await createAuthenticatedSession(safeUser, metadata);
  
+}
+
+
+export async  function refreshAuthenticatedSession(
+  rawRefreshToken: string,
+  metadata: SessionMetadata = {},
+){
+  const tokenHash = hashRefreshToken(rawRefreshToken);
+
+  const now = new Date();
+
+  // Find the existing refresh session
+  const existingSession = await prisma.refreshSession.findUnique({
+    where: {
+      tokenHash,
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          emailVerified: true,
+          createdAt: true,
+        }
+      }
+    }
+  })
+
+  // REject unknown, revoked, or exprired Tokens
+  if(!existingSession || existingSession.revokedAt !== null || existingSession.expiresAt <= now){
+    throw new AuthServiceError("Invalid refresh token", 401);
+  }
+
+  // Generate the replacement token
+  const newRefreshToken = createRefreshToken();
+  const newRefreshTokenHash = hashRefreshToken(newRefreshToken);
+  const newExpiry = getRefreshTokenExpiry();
+
+  // Revoke the old session and create the new session atomically
+ const rotated =  await prisma.$transaction(async (tx) => {
+   const revokeResult = await tx.refreshSession.updateMany({
+      where: {
+        id: existingSession.id,
+        revokedAt: null,
+        expiresAt: {gt : now}
+      },
+      data: {
+        revokedAt: now,
+      },
+    });
+
+     if (revokeResult.count !== 1) {
+      return false;
+    }
+
+    await tx.refreshSession.create({
+      data: {
+        tokenHash: newRefreshTokenHash,
+        userId: existingSession.userId,
+        expiresAt: newExpiry,
+        userAgent: metadata.userAgent,
+        ipAddress: metadata.ipAddress,
+      },
+    });
+
+    return true;
+  })
+
+    if (!rotated) {
+    throw new AuthServiceError(
+      "Invalid or expired refresh token",
+      401,
+    );
+  }
+
+   // Issue a new access token.
+  return {
+    user: existingSession.user,
+    accessToken: createAccessToken({
+      _id: existingSession.user.id,
+      role: existingSession.user.role,
+    }),
+    refreshToken: newRefreshToken,
+  };
+
+  
+
 }

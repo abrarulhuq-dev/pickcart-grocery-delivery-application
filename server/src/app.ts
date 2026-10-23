@@ -2,6 +2,7 @@ import express, { NextFunction, Request, Response } from "express";
 import cors from "cors";  
 import helmet from "helmet";  
 import { env } from "./Config/env.js";
+import cookieParser from "cookie-parser";
 
 
 import healthRoutes from "./routes/health.routes.js";
@@ -16,6 +17,7 @@ const app = express();
 app.disable("x-powered-by"); // Disable the "X-Powered-By" header for security reasons
 app.use(helmet()); // Use helmet middleware to enhance security by setting various HTTP headers
 
+app.use(cookieParser()); // Parse cookies
 
 app.use(cors({
     origin: env.FRONTEND_URL, // Allow requests only from the specified frontend URL

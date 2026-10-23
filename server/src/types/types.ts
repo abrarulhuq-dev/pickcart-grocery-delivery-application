@@ -5,6 +5,11 @@ export type RequestMetadata = {
   ipAddress?: string;
 };
 
+export type SessionMetadata = {
+  userAgent?: string;
+  ipAddress?: string;
+};
+
 export type SafeUser = {
   id: string;
   name: string;
