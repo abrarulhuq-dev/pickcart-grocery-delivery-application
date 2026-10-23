@@ -32,20 +32,24 @@ export function createAccessToken(user: {
 
 // Verifies the signature and standard claims
 export function VerifyAccessToken(token: string): AccessTokenPayload {
+
   const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, {
     algorithms: ["HS256"], // Hashing algorithm 
     issuer: "pickcart-api",
     audience: "pickcart-client",
   });
 
+
+
   if (
     typeof payload === "string" ||
     typeof payload.sub !== "string" ||
-    payload.role !== "CUSTOMER" ||
+    payload.role !== "CUSTOMER" &&
     payload.role !== "ADMIN"
   ) {
     throw new Error("Invalid access token payload");
   }
+
 
   return payload as AccessTokenPayload;
 }

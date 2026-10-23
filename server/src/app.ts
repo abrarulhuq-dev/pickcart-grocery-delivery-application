@@ -7,6 +7,7 @@ import { env } from "./Config/env.js";
 import healthRoutes from "./routes/health.routes.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
 import authRoutes from "./modules/auth/auth.routes.js";
+import userRoutes from "./modules/users/users.routes.js";
  
 
 const app = express();
@@ -27,6 +28,7 @@ app.use(express.json( {limit : "50mb" } ));
 // application routes
 app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRoutes)
+app.use("/api/users", userRoutes)
 
 
 // 404 error handler

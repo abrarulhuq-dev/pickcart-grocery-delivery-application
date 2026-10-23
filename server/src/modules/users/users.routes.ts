@@ -1,0 +1,12 @@
+import { Router } from "express";
+import { authenticate } from "../auth/auth.middleware.js";
+import { getCurrentUserController } from "./users.controller.js";
+
+
+
+const router = Router();
+
+
+router.get("/me", authenticate, getCurrentUserController);
+
+export default router;
