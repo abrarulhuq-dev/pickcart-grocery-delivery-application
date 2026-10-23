@@ -1,16 +1,17 @@
-import express, { Request, Response } from "express";
+import express, { NextFunction, Request, Response } from "express";
 import cors from "cors";  
 import helmet from "helmet";  
 import { env } from "./Config/env.js";
 
+
 import healthRoutes from "./routes/health.routes.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
 import authRoutes from "./modules/auth/auth.routes.js";
-
+ 
 
 const app = express();
 
-
+// security and request-parsing handling
 app.disable("x-powered-by"); // Disable the "X-Powered-By" header for security reasons
 app.use(helmet()); // Use helmet middleware to enhance security by setting various HTTP headers
 
@@ -23,11 +24,12 @@ app.use(cors({
 
 app.use(express.json( {limit : "50mb" } )); 
 
+// application routes
 app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRoutes)
 
 
-
+// 404 error handler
 app.use((_req : Request, res : Response) => {
   res.status(404).json({
     success: false,
@@ -35,7 +37,9 @@ app.use((_req : Request, res : Response) => {
   });
 });
 
+// centralized error handler
 app.use(errorHandler);
+
 
 
 export default app;
