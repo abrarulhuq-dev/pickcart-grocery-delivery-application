@@ -1,8 +1,9 @@
 import { RequestHandler } from "express";
 import { env } from "../../Config/env.js";
-import { REFRESH_TOKEN_TTL_MS } from "./auth.tokens.js";
+import { hashRefreshToken, REFRESH_TOKEN_TTL_MS } from "./auth.tokens.js";
 import { loginSchema, registerSchema } from "./auth.validation.js";
 import { AuthServiceError, loginUser, refreshAuthenticatedSession, registerUser } from "./auth.services.js";
+import { prisma } from "../../lib/prisma.js";
 
 const REFRESH_TOKEN_NAME = "refreshToken";
 
@@ -145,6 +146,44 @@ export const refreshController: RequestHandler = async (
       });
     }
 
+    return next(error);
+  }
+};
+
+
+export const logoutController: RequestHandler = async (req, res, next) => {
+  const rawRefreshToken: unknown = req.cookies?.refreshToken;
+
+  try {
+    if (
+      typeof rawRefreshToken === "string" &&
+      rawRefreshToken.length > 0
+    ) {
+      const tokenHash = hashRefreshToken(rawRefreshToken);
+
+      await prisma.refreshSession.updateMany({
+        where: {
+          tokenHash,
+          revokedAt: null,
+        },
+        data: {
+          revokedAt: new Date(),
+        },
+      });
+    }
+
+    res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/api/auth",
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Logged out successfully",
+    });
+  } catch (error) {
     return next(error);
   }
 };
