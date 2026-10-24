@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
-import { loginController, logoutController, refreshController, registerController } from "./auth.controller.js";
+import { googleLoginController, loginController, logoutController, refreshController, registerController } from "./auth.controller.js";
 
 
 
@@ -28,5 +28,6 @@ router.post("/register", authRateLimiter, registerController);
 router.post("/login", authRateLimiter, loginController);
 router.post("/refresh", authRateLimiter, refreshController);
 router.post("/logout", authRateLimiter, logoutController);
+router.post("/google", authRateLimiter, googleLoginController);
 
 export default router;

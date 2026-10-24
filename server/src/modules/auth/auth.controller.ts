@@ -1,8 +1,8 @@
 import { RequestHandler } from "express";
 import { env } from "../../Config/env.js";
 import { hashRefreshToken, REFRESH_TOKEN_TTL_MS } from "./auth.tokens.js";
-import { loginSchema, registerSchema } from "./auth.validation.js";
-import { AuthServiceError, loginUser, refreshAuthenticatedSession, registerUser } from "./auth.services.js";
+import { googleLoginSchema, loginSchema, registerSchema } from "./auth.validation.js";
+import { AuthServiceError, googleLoginUser, loginUser, refreshAuthenticatedSession, registerUser } from "./auth.services.js";
 import { prisma } from "../../lib/prisma.js";
 
 const REFRESH_TOKEN_NAME = "refreshToken";
@@ -182,6 +182,53 @@ export const logoutController: RequestHandler = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: "Logged out successfully",
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+
+
+
+export const googleLoginController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  const validation = googleLoginSchema.safeParse(req.body);
+
+  if (!validation.success) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid Google login data",
+      errors: validation.error.issues.map((issue) => ({
+        field: issue.path.join("."),
+        message: issue.message,
+      })),
+    });
+  }
+
+  try {
+    const result = await googleLoginUser(validation.data, {
+      useragent: req.get("user-agent") ?? undefined,
+      ipAddress: req.ip,
+    });
+
+    res.cookie("refreshToken", result.refreshToken, {
+      httpOnly: true,
+      secure: env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/api/auth",
+      maxAge: REFRESH_TOKEN_TTL_MS,
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        user: result.user,
+        accessToken: result.accessToken,
+      },
     });
   } catch (error) {
     return next(error);
