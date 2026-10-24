@@ -1,14 +1,23 @@
 import { Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
-import { RequestMetadata, SafeUser, SessionMetadata } from "../../types/types.js";
+import {
+  RequestMetadata,
+  SafeUser,
+  SessionMetadata,
+} from "../../types/types.js";
 import {
   createAccessToken,
   createRefreshToken,
   getRefreshTokenExpiry,
   hashRefreshToken,
 } from "./auth.tokens.js";
-import { LoginInput, RegisterInput } from "./auth.validation.js";
+import {
+  GoogleLoginInput,
+  LoginInput,
+  RegisterInput,
+} from "./auth.validation.js";
 import argon2 from "argon2";
+import { verifyGoogleIdToken } from "./google.auth.js";
 
 export class AuthServiceError extends Error {
   constructor(
@@ -61,7 +70,6 @@ export async function registerUser(
   });
 
   try {
-
     // For production-grade consistency, we'll improve this by putting user and session creation into a single transaction so a failed session creation cannot leave a partially completed registration.
     const user = await prisma.$transaction(async (tx) => {
       const createUser = await tx.user.create({
@@ -83,7 +91,6 @@ export async function registerUser(
     });
 
     return await createAuthenticatedSession(user, metadata);
-
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -103,39 +110,37 @@ export async function loginUser(
   input: LoginInput,
   metadata: RequestMetadata = {},
 ) {
-    const user = await prisma.user.findUnique({
-      where: {
-        email: input.email,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        emailVerified: true,
-        passwordHash: true,
-      },
-    });
+  const user = await prisma.user.findUnique({
+    where: {
+      email: input.email,
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      emailVerified: true,
+      passwordHash: true,
+    },
+  });
 
-    if (
-      !user ||
-      !user.passwordHash ||
-      !(await argon2.verify(user.passwordHash, input.password))
-    ) {
-      throw new AuthServiceError("Invalid email or password", 401);
-    }
+  if (
+    !user ||
+    !user.passwordHash ||
+    !(await argon2.verify(user.passwordHash, input.password))
+  ) {
+    throw new AuthServiceError("Invalid email or password", 401);
+  }
 
-    const { passwordHash: _passwordHash, ...safeUser } = user;
+  const { passwordHash: _passwordHash, ...safeUser } = user;
 
-    return await createAuthenticatedSession(safeUser, metadata);
- 
+  return await createAuthenticatedSession(safeUser, metadata);
 }
 
-
-export async  function refreshAuthenticatedSession(
+export async function refreshAuthenticatedSession(
   rawRefreshToken: string,
   metadata: SessionMetadata = {},
-){
+) {
   const tokenHash = hashRefreshToken(rawRefreshToken);
 
   const now = new Date();
@@ -154,13 +159,17 @@ export async  function refreshAuthenticatedSession(
           role: true,
           emailVerified: true,
           createdAt: true,
-        }
-      }
-    }
-  })
+        },
+      },
+    },
+  });
 
   // REject unknown, revoked, or exprired Tokens
-  if(!existingSession || existingSession.revokedAt !== null || existingSession.expiresAt <= now){
+  if (
+    !existingSession ||
+    existingSession.revokedAt !== null ||
+    existingSession.expiresAt <= now
+  ) {
     throw new AuthServiceError("Invalid refresh token", 401);
   }
 
@@ -170,19 +179,19 @@ export async  function refreshAuthenticatedSession(
   const newExpiry = getRefreshTokenExpiry();
 
   // Revoke the old session and create the new session atomically
- const rotated =  await prisma.$transaction(async (tx) => {
-   const revokeResult = await tx.refreshSession.updateMany({
+  const rotated = await prisma.$transaction(async (tx) => {
+    const revokeResult = await tx.refreshSession.updateMany({
       where: {
         id: existingSession.id,
         revokedAt: null,
-        expiresAt: {gt : now}
+        expiresAt: { gt: now },
       },
       data: {
         revokedAt: now,
       },
     });
 
-     if (revokeResult.count !== 1) {
+    if (revokeResult.count !== 1) {
       return false;
     }
 
@@ -197,16 +206,13 @@ export async  function refreshAuthenticatedSession(
     });
 
     return true;
-  })
+  });
 
-    if (!rotated) {
-    throw new AuthServiceError(
-      "Invalid or expired refresh token",
-      401,
-    );
+  if (!rotated) {
+    throw new AuthServiceError("Invalid or expired refresh token", 401);
   }
 
-   // Issue a new access token.
+  // Issue a new access token.
   return {
     user: existingSession.user,
     accessToken: createAccessToken({
@@ -215,7 +221,109 @@ export async  function refreshAuthenticatedSession(
     }),
     refreshToken: newRefreshToken,
   };
+}
 
-  
+export async function googleLoginUser(
+  input: GoogleLoginInput,
+  metadata: RequestMetadata = {},
+) {
+ const googleUser = await verifyGoogleIdToken(input.idToken);
 
+  const existingAccount = await prisma.oAuthAccount.findUnique({
+    where: {
+      provider_providerAccountId: {
+        provider: "GOOGLE",
+        providerAccountId: googleUser.googleId,
+      },
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          emailVerified: true,
+          createdAt: true,
+        },
+      },
+    },
+  });
+
+  let user = existingAccount?.user;
+
+  if (!user) {
+    const existingEmailUser = await prisma.user.findUnique({
+      where: { email: googleUser.email },
+      select: { id: true },
+    });
+
+    if (existingEmailUser) {
+      throw new AuthServiceError(
+        "An account with this email already exists. Sign in using your existing method.",
+        409,
+      );
+    }
+
+    try {
+      user = await prisma.$transaction(async (tx) => {
+        const newUser = await tx.user.create({
+          data: {
+            name: googleUser.name,
+            email: googleUser.email,
+            emailVerified: true,
+            accounts: {
+              create: {
+                provider: "GOOGLE",
+                providerAccountId: googleUser.googleId,
+              },
+            },
+          },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            emailVerified: true,
+            createdAt: true,
+          },
+        });
+
+        return newUser;
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        throw new AuthServiceError(
+          "An account with this email or Google identity already exists. Please try signing in again.",
+          409,
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  const refreshToken = createRefreshToken();
+
+  await prisma.refreshSession.create({
+    data: {
+      tokenHash: hashRefreshToken(refreshToken),
+      userId: user.id,
+      expiresAt: getRefreshTokenExpiry(),
+      userAgent: metadata.useragent,
+      ipAddress: metadata.ipAddress,
+    },
+  });
+
+  return {
+    user,
+    accessToken: createAccessToken({
+      _id: user.id,
+      role: user.role,
+    }),
+    refreshToken,
+  };
 }
