@@ -36,7 +36,7 @@ export function PickCartLogin() {
       <div className="relative grid lg:grid-cols-2  layout-x min-h-screen">
         {/* Left — Hero */}
         <section className="hidden lg:flex flex-col justify-between p-10 xl:p-14">
-          <Link to="/" className="cursor-pointer"> 
+          <Link to="/" className="cursor-pointer max-w-xl mx-auto w-full"> 
           <Logo
             LogoclassName="w-5 h-5"
             

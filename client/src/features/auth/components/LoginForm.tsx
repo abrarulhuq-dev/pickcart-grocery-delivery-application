@@ -7,6 +7,7 @@ import { getPasswordStrength } from "../utils/getPSV";
 import { useAuth } from "../../../hooks/useAuth";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
+import { GoogleSignInButton } from "../hooks/googleAuthButton";
 
 function GoogleIcon() {
   return (
@@ -220,6 +221,7 @@ export default function LoginForm() {
           </div>
 
           <button
+            onClick={GoogleSignInButton}
             type="button"
             className="w-full h-12 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition flex items-center justify-center gap-3 text-sm font-semibold text-[#0F172A]"
           >

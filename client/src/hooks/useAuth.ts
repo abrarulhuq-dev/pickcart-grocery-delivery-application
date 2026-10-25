@@ -4,6 +4,8 @@ export const useAuth = () => {
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.user);
 
+  
+
   const register = async (Name: string, Email: string, Password: string) => {
     try {
       if (!Name || !Email || !Password) {
@@ -65,5 +67,6 @@ export const useAuth = () => {
     login,
     logout,
     user,
+    dispatch,
   };
 };
