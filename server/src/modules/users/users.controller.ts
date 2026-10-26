@@ -1,4 +1,4 @@
-import { RequestHandler } from "express";
+import type { RequestHandler } from "express";
 import { prisma } from "../../lib/prisma.js";
 
 
@@ -36,9 +36,9 @@ export const getCurrentUserController: RequestHandler = async (
     })
 
     if(!user){
-        return res.status(401).json({
+        return res.status(404).json({
             success: false,
-            message: "User account no loanger exists",
+            message: "User account no longer exists",
         })
     }
 
