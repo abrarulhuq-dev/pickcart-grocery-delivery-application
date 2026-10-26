@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "../../../generated/prisma/client.js";
-import { AuthServiceError, loginUser, registerUser, refreshAuthenticatedSession} from "./auth.services.js";
+import {
+  AuthServiceError,
+  loginUser,
+  registerUser,
+  refreshAuthenticatedSession,
+} from "./auth.services.js";
 import { argon2id } from "argon2";
 
 const mocks = vi.hoisted(() => ({
@@ -49,17 +54,22 @@ const safeUser = {
 
 describe("Authentication services", () => {
   beforeEach(() => {
-  vi.resetAllMocks();
+    vi.resetAllMocks();
 
-  mocks.hash.mockResolvedValue("hashed-password");
-  mocks.verify.mockResolvedValue(false);
-});
+    mocks.hash.mockResolvedValue("hashed-password");
+    mocks.verify.mockResolvedValue(false);
+  });
 
   describe("registerUser", () => {
     it("should create a user and an authenticated session", async () => {
       const tx = {
         user: {
           create: vi.fn().mockResolvedValue(safeUser),
+        },
+        refreshSession: {
+          create: vi.fn().mockResolvedValue({
+            id: "session-123",
+          }),
         },
       };
 
@@ -68,10 +78,6 @@ describe("Authentication services", () => {
       mocks.prisma.$transaction.mockImplementation(async (callback) =>
         callback(tx),
       );
-
-      mocks.prisma.refreshSession.create.mockResolvedValue({
-        id: "session-123",
-      });
 
       const result = await registerUser({
         name: "Test User",
@@ -85,11 +91,49 @@ describe("Authentication services", () => {
       );
 
       expect(tx.user.create).toHaveBeenCalled();
-      expect(mocks.prisma.refreshSession.create).toHaveBeenCalled();
+
+      expect(tx.refreshSession.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: safeUser.id,
+          tokenHash: "hashed-refresh-token",
+          expiresAt: expect.any(Date),
+        }),
+      });
+
+      // Both writes must use the transaction client.
+      expect(mocks.prisma.refreshSession.create).not.toHaveBeenCalled();
 
       expect(result.user).toEqual(safeUser);
       expect(result.accessToken).toBe("test-access-token");
       expect(result.refreshToken).toBe("test-refresh-token");
+    });
+
+    it("should reject if refresh-session creation fails", async () => {
+      const tx = {
+        user: {
+          create: vi.fn().mockResolvedValue(safeUser),
+        },
+        refreshSession: {
+          create: vi
+            .fn()
+            .mockRejectedValue(new Error("Session creation failed")),
+        },
+      };
+
+      mocks.prisma.$transaction.mockImplementation(async (callback) =>
+        callback(tx),
+      );
+
+      await expect(
+        registerUser({
+          name: "Test User",
+          email: "test@example.com",
+          password: "StrongPass123",
+        }),
+      ).rejects.toThrow("Session creation failed");
+
+      expect(tx.user.create).toHaveBeenCalledTimes(1);
+      expect(tx.refreshSession.create).toHaveBeenCalledTimes(1);
     });
 
     it("should return a conflict error for a duplicate email", async () => {
@@ -165,7 +209,6 @@ describe("Authentication services", () => {
   });
 });
 
-
 describe("refreshAuthenticatedSession", () => {
   const rawToken = "old-refresh-token";
 
@@ -184,9 +227,7 @@ describe("refreshAuthenticatedSession", () => {
   it("should reject an unknown refresh token", async () => {
     mocks.prisma.refreshSession.findUnique.mockResolvedValue(null);
 
-    await expect(
-      refreshAuthenticatedSession(rawToken),
-    ).rejects.toMatchObject({
+    await expect(refreshAuthenticatedSession(rawToken)).rejects.toMatchObject({
       message: "Invalid refresh token",
       statusCode: 401,
     });
@@ -200,9 +241,7 @@ describe("refreshAuthenticatedSession", () => {
       revokedAt: new Date(),
     });
 
-    await expect(
-      refreshAuthenticatedSession(rawToken),
-    ).rejects.toMatchObject({
+    await expect(refreshAuthenticatedSession(rawToken)).rejects.toMatchObject({
       message: "Invalid refresh token",
       statusCode: 401,
     });
@@ -216,9 +255,7 @@ describe("refreshAuthenticatedSession", () => {
       expiresAt: new Date("2020-01-01T00:00:00.000Z"),
     });
 
-    await expect(
-      refreshAuthenticatedSession(rawToken),
-    ).rejects.toMatchObject({
+    await expect(refreshAuthenticatedSession(rawToken)).rejects.toMatchObject({
       message: "Invalid refresh token",
       statusCode: 401,
     });
@@ -227,9 +264,7 @@ describe("refreshAuthenticatedSession", () => {
   });
 
   it("should rotate a valid refresh token", async () => {
-    mocks.prisma.refreshSession.findUnique.mockResolvedValue(
-      existingSession,
-    );
+    mocks.prisma.refreshSession.findUnique.mockResolvedValue(existingSession);
 
     const tx = {
       refreshSession: {
@@ -238,8 +273,8 @@ describe("refreshAuthenticatedSession", () => {
       },
     };
 
-    mocks.prisma.$transaction.mockImplementation(
-      async (callback) => callback(tx),
+    mocks.prisma.$transaction.mockImplementation(async (callback) =>
+      callback(tx),
     );
 
     const result = await refreshAuthenticatedSession(rawToken);
@@ -262,9 +297,7 @@ describe("refreshAuthenticatedSession", () => {
   });
 
   it("should reject rotation if another request already revoked the session", async () => {
-    mocks.prisma.refreshSession.findUnique.mockResolvedValue(
-      existingSession,
-    );
+    mocks.prisma.refreshSession.findUnique.mockResolvedValue(existingSession);
 
     const tx = {
       refreshSession: {
@@ -273,13 +306,11 @@ describe("refreshAuthenticatedSession", () => {
       },
     };
 
-    mocks.prisma.$transaction.mockImplementation(
-      async (callback) => callback(tx),
+    mocks.prisma.$transaction.mockImplementation(async (callback) =>
+      callback(tx),
     );
 
-    await expect(
-      refreshAuthenticatedSession(rawToken),
-    ).rejects.toMatchObject({
+    await expect(refreshAuthenticatedSession(rawToken)).rejects.toMatchObject({
       message: "Invalid or expired refresh token",
       statusCode: 401,
     });
@@ -288,4 +319,3 @@ describe("refreshAuthenticatedSession", () => {
     expect(tx.refreshSession.create).not.toHaveBeenCalled();
   });
 });
-
