@@ -70,9 +70,10 @@ export async function registerUser(
   });
 
   try {
-    // For production-grade consistency, we'll improve this by putting user and session creation into a single transaction so a failed session creation cannot leave a partially completed registration.
-    const user = await prisma.$transaction(async (tx) => {
-      const createUser = await tx.user.create({
+
+    // Create the user and refresh token in a transaction. So, if the user creation fails, the refresh token will not be created or updated and the transaction will be rolled back
+    const result = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
         data: {
           email: input.email,
           name: input.name,
@@ -87,10 +88,29 @@ export async function registerUser(
         },
       });
 
-      return createUser;
+      const refreshToken = createRefreshToken();
+
+      await tx.refreshSession.create({
+        data: {
+          userId: user.id,
+          tokenHash: hashRefreshToken(refreshToken),
+          expiresAt: getRefreshTokenExpiry(),
+          userAgent: metadata.useragent?.slice(0, 500),
+          ipAddress: metadata.ipAddress?.slice(0, 100),
+        },
+      });
+
+      return {
+        user,
+        refreshToken,
+        accessToken: createAccessToken({
+          _id: user.id,
+          role: user.role,
+        }),
+      };
     });
 
-    return await createAuthenticatedSession(user, metadata);
+    return result;
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -227,7 +247,7 @@ export async function googleLoginUser(
   input: GoogleLoginInput,
   metadata: RequestMetadata = {},
 ) {
- const googleUser = await verifyGoogleIdToken(input.idToken);
+  const googleUser = await verifyGoogleIdToken(input.idToken);
 
   const existingAccount = await prisma.oAuthAccount.findUnique({
     where: {
