@@ -1,8 +1,18 @@
 import { RequestHandler } from "express";
 import { env } from "../../Config/env.js";
 import { hashRefreshToken, REFRESH_TOKEN_TTL_MS } from "./auth.tokens.js";
-import { googleLoginSchema, loginSchema, registerSchema } from "./auth.validation.js";
-import { AuthServiceError, googleLoginUser, loginUser, refreshAuthenticatedSession, registerUser } from "./auth.services.js";
+import {
+  googleLoginSchema,
+  loginSchema,
+  registerSchema,
+} from "./auth.validation.js";
+import {
+  AuthServiceError,
+  googleLoginUser,
+  loginUser,
+  refreshAuthenticatedSession,
+  registerUser,
+} from "./auth.services.js";
 import { prisma } from "../../lib/prisma.js";
 
 const REFRESH_TOKEN_NAME = "refreshToken";
@@ -11,6 +21,7 @@ const refreshCookieOptions = {
   httpOnly: true,
   secure: env.NODE_ENV === "production",
   sameSite: "lax" as const,
+  path: "/api/auth",
   maxAge: REFRESH_TOKEN_TTL_MS,
 };
 
@@ -29,8 +40,12 @@ export const registerController: RequestHandler = async (req, res, next) => {
       });
     }
 
+    const useragent = req.get("user-agent") ?? undefined;
+
+   
+
     const result = await registerUser(validation.data, {
-      useragent: req.get("user_agent"),
+      useragent,
       ipAddress: req.ip,
     });
 
@@ -81,24 +96,15 @@ export const loginController: RequestHandler = async (req, res, next) => {
       },
     });
   } catch (error) {
-    console.log(error)
+    console.log(error);
     return next(error);
   }
 };
 
-
-
-export const refreshController: RequestHandler = async (
-  req,
-  res,
-  next,
-) => {
+export const refreshController: RequestHandler = async (req, res, next) => {
   const rawRefreshToken: unknown = req.cookies?.refreshToken;
 
-  if (
-    typeof rawRefreshToken !== "string" ||
-    rawRefreshToken.length === 0
-  ) {
+  if (typeof rawRefreshToken !== "string" || rawRefreshToken.length === 0) {
     res.clearCookie("refreshToken", {
       httpOnly: true,
       secure: env.NODE_ENV === "production",
@@ -113,13 +119,10 @@ export const refreshController: RequestHandler = async (
   }
 
   try {
-    const result = await refreshAuthenticatedSession(
-      rawRefreshToken,
-      {
-        userAgent: req.get("user-agent") ?? undefined,
-        ipAddress: req.ip,
-      },
-    );
+    const result = await refreshAuthenticatedSession(rawRefreshToken, {
+      userAgent: req.get("user-agent") ?? undefined,
+      ipAddress: req.ip,
+    });
 
     res.cookie("refreshToken", result.refreshToken, {
       httpOnly: true,
@@ -150,15 +153,11 @@ export const refreshController: RequestHandler = async (
   }
 };
 
-
 export const logoutController: RequestHandler = async (req, res, next) => {
   const rawRefreshToken: unknown = req.cookies?.refreshToken;
 
   try {
-    if (
-      typeof rawRefreshToken === "string" &&
-      rawRefreshToken.length > 0
-    ) {
+    if (typeof rawRefreshToken === "string" && rawRefreshToken.length > 0) {
       const tokenHash = hashRefreshToken(rawRefreshToken);
 
       await prisma.refreshSession.updateMany({
@@ -188,14 +187,7 @@ export const logoutController: RequestHandler = async (req, res, next) => {
   }
 };
 
-
-
-
-export const googleLoginController: RequestHandler = async (
-  req,
-  res,
-  next,
-) => {
+export const googleLoginController: RequestHandler = async (req, res, next) => {
   const validation = googleLoginSchema.safeParse(req.body);
 
   if (!validation.success) {
