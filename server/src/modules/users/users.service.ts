@@ -55,6 +55,8 @@ export async function updateUserProfile(
       },
     });
 
+    
+
     return user;
   } catch (error) {
     // P2025 means Prisma couldn't find the record to update.
@@ -62,7 +64,7 @@ export async function updateUserProfile(
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2025"
     ) {
-      throw new UserServiceError("User not found", 404);
+      throw new UserServiceError("User account no longer exists", 404);
     }
 
     throw error;
