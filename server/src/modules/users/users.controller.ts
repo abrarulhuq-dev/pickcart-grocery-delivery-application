@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import { prisma } from "../../lib/prisma.js";
+import { getUser } from "./users.service.js";
 
 
 
@@ -20,27 +21,7 @@ export const getCurrentUserController: RequestHandler = async (
         })
     }
 
-    const user = await prisma.user.findUnique({
-        where: {
-            id: auth.userId
-        },
-        select: {
-            id: true,
-            name: true,
-            email: true,
-            role: true,
-            avatar: true,
-            emailVerified: true,
-            createdAt: true
-        }
-    })
-
-    if(!user){
-        return res.status(404).json({
-            success: false,
-            message: "User account no longer exists",
-        })
-    }
+   const user = getUser(auth.userId);
 
     return res.status(200).json({
         success: true,

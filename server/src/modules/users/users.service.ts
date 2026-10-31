@@ -2,7 +2,38 @@ import { Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { UpdateUserProfileInput } from "./users.validation.js";
 
+export class UserServiceError extends Error {
+   constructor(message: string, public readonly statusCode: number) {
+       super(message);
+       this.name = "UserServiceError";
+   }
+}
 
+export async function getUser(userId: string) {
+
+    const user = await prisma.user.findUnique({
+        where: {
+            id: userId
+        },
+        select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            avatar: true,
+            emailVerified: true,
+            createdAt: true
+        }
+    });
+
+    if (!user) {
+        throw new UserServiceError("User account no longer exists", 404);
+    }
+
+    return user
+
+    
+}
 export async function updateUserProfile(
   userId: string,
   input: UpdateUserProfileInput,
@@ -31,7 +62,7 @@ export async function updateUserProfile(
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2025"
     ) {
-      return null;
+      throw new UserServiceError("User not found", 404);
     }
 
     throw error;
