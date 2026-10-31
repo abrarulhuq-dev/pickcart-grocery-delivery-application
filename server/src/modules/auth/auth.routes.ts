@@ -16,7 +16,8 @@ const authRateLimiter = rateLimit({
   standardHeaders: "draft-8",
   legacyHeaders: false,
   // Skip rate limiting only while running automated tests.
-//   skip: () => process.env.NODE_ENV === "test",
+  skip: () => process.env.NODE_ENV === "test",
+  statusCode: 429,
   message: {
     success: false,
     message: "Too many authentication attempts. Please try again later.",

@@ -11,7 +11,8 @@
     "test": "vitest run",
     "dev": "nodemon --exec tsx src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:integration": "dotenv run -f .env.test -- vitest run --config vitest.integration.config.ts"
   },
   "keywords": [],
   "author": "",
@@ -38,6 +39,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.5",
     "@types/supertest": "^7.2.1",
+    "dotenv-cli": "^11.1.0",
     "nodemon": "^3.1.14",
     "prisma": "^7.10.1",
     "supertest": "^7.3.1",
