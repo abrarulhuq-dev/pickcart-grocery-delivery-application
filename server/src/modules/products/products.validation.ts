@@ -1,6 +1,5 @@
 import z from "zod";
 
-
 const productUnitSchema = z.enum([
   "GRAM",
   "KILOGRAM",
@@ -11,11 +10,7 @@ const productUnitSchema = z.enum([
   "DOZEN",
 ]);
 
-const productStatusSchema = z.enum([
-  "DRAFT",
-  "ACTIVE",
-  "ARCHIVED",
-]);
+const productStatusSchema = z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]);
 
 const productImageSchema = z.object({
   url: z.string().url("Please provide a valid image URL"),
@@ -43,8 +38,8 @@ export const createProductSchema = z.object({
     .max(50)
     .regex(/^[A-Z0-9_-]+$/, "Invalid SKU"),
 
-  description: z.string().trim().max(5000).optional(),
-  brand: z.string().trim().max(100).optional(),
+  description: z.string().trim().min(1).max(5000),
+  brand: z.string().trim().min(1).max(100),
 
   price: z.number().positive(),
   compareAtPrice: z.number().positive().optional(),
@@ -77,8 +72,8 @@ export const updateProductSchema = z
       .max(50)
       .regex(/^[A-Z0-9_-]+$/, "Invalid SKU"),
 
-    description: z.string().trim().max(5000).nullable(),
-    brand: z.string().trim().max(100).nullable(),
+    description: z.string().trim().min(1).max(5000),
+    brand: z.string().trim().min(1).max(100),
 
     price: z.number().positive(),
     compareAtPrice: z.number().positive().nullable(),
