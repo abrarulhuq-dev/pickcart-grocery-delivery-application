@@ -8,6 +8,5 @@ const router = Router();
 
 
 router.get("/me", authenticate, getCurrentUserController);
-router.patch("/me", authenticate, updateUserProfileController);
 
 export default router;

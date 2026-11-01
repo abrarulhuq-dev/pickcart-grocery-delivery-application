@@ -20,7 +20,7 @@ export const getCurrentUserController: RequestHandler = async (
       });
     }
 
-    const user = getUser(auth.userId);
+    const user = await  getUser(auth.userId);
 
     return res.status(200).json({
       success: true,
@@ -31,6 +31,8 @@ export const getCurrentUserController: RequestHandler = async (
   }
 };
 
+
+// Update user profile controller not used in this project, but could be used in the future
 export const updateUserProfileController: RequestHandler = async (
   req,
   res,

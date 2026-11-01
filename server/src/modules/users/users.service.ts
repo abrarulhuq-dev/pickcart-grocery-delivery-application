@@ -34,6 +34,8 @@ export async function getUser(userId: string) {
 
     
 }
+
+// Update the user profile service function not used in this project, but could be used in the future
 export async function updateUserProfile(
   userId: string,
   input: UpdateUserProfileInput,
@@ -43,7 +45,10 @@ export async function updateUserProfile(
       where: {
         id: userId,
       },
-      data: input,
+      data: {
+        name: input.name,
+        avatar: input.avatar,
+      },
       select: {
         id: true,
         name: true,
