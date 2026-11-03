@@ -1,10 +1,11 @@
 import { Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
 import { UpdateUserProfileInput } from "./users.validation.js";
 
-export class UserServiceError extends Error {
-   constructor(message: string, public readonly statusCode: number) {
-       super(message);
+export class UserServiceError extends AppError {
+   constructor(message: string, statusCode: number) {
+       super(message, statusCode);
        this.name = "UserServiceError";
    }
 }

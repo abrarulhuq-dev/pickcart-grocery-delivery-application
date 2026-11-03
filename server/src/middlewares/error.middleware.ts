@@ -1,7 +1,7 @@
 
 import type { ErrorRequestHandler } from "express";
 import { env } from "../Config/env.js";
-import { AuthServiceError } from "../modules/auth/auth.services.js";
+import { AppError } from "../utils/AppError.js";
 
 export const errorHandler: ErrorRequestHandler = (
   error,
@@ -13,8 +13,8 @@ export const errorHandler: ErrorRequestHandler = (
     return next(error);
   }
 
-  // Handle known authentication errors.
-  if (error instanceof AuthServiceError) {
+  // Handle known application errors.
+  if (error instanceof AppError) {
     return res.status(error.statusCode).json({
       success: false,
       message: error.message,

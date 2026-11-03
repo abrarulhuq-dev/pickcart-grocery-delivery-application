@@ -18,13 +18,14 @@ import {
 } from "./auth.validation.js";
 import argon2 from "argon2";
 import { verifyGoogleIdToken } from "./google.auth.js";
+import { AppError } from "../../utils/AppError.js";
 
-export class AuthServiceError extends Error {
+export class AuthServiceError extends AppError {
   constructor(
     message: string,
-    public readonly statusCode: number,
+    statusCode: number,
   ) {
-    super(message);
+    super(message, statusCode);
     this.name = "AuthServicesError";
   }
 }

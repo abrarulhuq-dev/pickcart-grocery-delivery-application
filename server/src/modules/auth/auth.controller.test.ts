@@ -1,27 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 
-const mocks = vi.hoisted(() => {
-  class MockAuthServiceError extends Error {
-    statusCode: number;
-
-    constructor(message: string, statusCode: number) {
-      super(message);
-      this.name = "AuthServicesError";
-      this.statusCode = statusCode;
-    }
-  }
-
-  return {
-    refreshAuthenticatedSession: vi.fn(),
-    hashRefreshToken: vi.fn(),
-    updateMany: vi.fn(),
-    googleLoginUser: vi.fn(),
-    MockAuthServiceError,
-    registerUser: vi.fn(),
-    loginUser: vi.fn(),
-  };
-});
+const mocks = vi.hoisted(() => ({
+  refreshAuthenticatedSession: vi.fn(),
+  hashRefreshToken: vi.fn(),
+  updateMany: vi.fn(),
+  googleLoginUser: vi.fn(),
+  registerUser: vi.fn(),
+  loginUser: vi.fn(),
+}));
 
 vi.mock("./auth.services.js", () => ({
   refreshAuthenticatedSession: mocks.refreshAuthenticatedSession,
@@ -29,7 +16,15 @@ vi.mock("./auth.services.js", () => ({
   loginUser: mocks.loginUser,
   googleLoginUser: mocks.googleLoginUser,
   createAuthenticatedSession: vi.fn(),
-  AuthServiceError: mocks.MockAuthServiceError,
+  AuthServiceError: class AuthServiceError extends Error {
+    statusCode: number;
+
+    constructor(message: string, statusCode: number) {
+      super(message);
+      this.name = "AuthServiceError";
+      this.statusCode = statusCode;
+    }
+  },
 }));
 
 vi.mock("./auth.tokens.js", () => ({
@@ -46,6 +41,7 @@ vi.mock("../../lib/prisma.js", () => ({
 }));
 
 import app from "../../app.js";
+import { AppError } from "../../utils/AppError.js";
 
 describe("Auth refresh and logout controllers", () => {
   beforeEach(() => {
@@ -131,10 +127,7 @@ describe("Auth refresh and logout controllers", () => {
 
   it("forwards duplicate-email registration errors to the error handler", async () => {
     mocks.registerUser.mockRejectedValue(
-      new mocks.MockAuthServiceError(
-        "An account with this email already exists",
-        409,
-      ),
+      new AppError("An account with this email already exists", 409),
     );
 
     const response = await request(app).post("/api/auth/register").send({
@@ -226,15 +219,20 @@ describe("Auth refresh and logout controllers", () => {
 
   it("rejects an invalid refresh token and clears the cookie", async () => {
     mocks.refreshAuthenticatedSession.mockRejectedValue(
-      new mocks.MockAuthServiceError("Invalid refresh token", 401),
+      new AppError("Invalid refresh token", 401),
     );
 
     const response = await request(app)
       .post("/api/auth/refresh")
       .set("Cookie", "refreshToken=invalid-token");
 
+    console.log("Response headers:", response.headers["set-cookie"]); // Debugging line
+
     expect(response.status).toBe(401);
-    expect(String(response.headers["set-cookie"])).toContain("refreshToken=");
+    const setCookie = String(response.headers["set-cookie"]);
+
+    expect(setCookie).toContain("refreshToken=");
+    expect(setCookie.toLowerCase()).toContain("expires=");
   });
 
   it("revokes a refresh session during logout", async () => {
@@ -324,54 +322,52 @@ describe("Auth refresh and logout controllers", () => {
     expect(mocks.googleLoginUser).not.toHaveBeenCalled();
   });
 
-  
-it("logs in with Google and sets the refresh cookie", async () => {
-  mocks.googleLoginUser.mockResolvedValue({
-    user: {
-      id: "google-user-123",
-      name: "Google User",
-      email: "google@example.com",
-      role: "CUSTOMER",
-    },
-    accessToken: "google-access-token",
-    refreshToken: "google-refresh-token",
-  });
-
-  const response = await request(app)
-    .post("/api/auth/google")
-    .set("User-Agent", "PickCart-Test/1.0")
-    .send({
-      idToken: "mock-google-id-token",
-    });
-
-  expect(response.status).toBe(200);
-
-  expect(mocks.googleLoginUser).toHaveBeenCalledWith(
-    { idToken: "mock-google-id-token" },
-    expect.objectContaining({
-      useragent: "PickCart-Test/1.0",
-    }),
-  );
-
-  expect(response.body).toMatchObject({
-    success: true,
-    data: {
+  it("logs in with Google and sets the refresh cookie", async () => {
+    mocks.googleLoginUser.mockResolvedValue({
       user: {
         id: "google-user-123",
+        name: "Google User",
         email: "google@example.com",
+        role: "CUSTOMER",
       },
       accessToken: "google-access-token",
-    },
+      refreshToken: "google-refresh-token",
+    });
+
+    const response = await request(app)
+      .post("/api/auth/google")
+      .set("User-Agent", "PickCart-Test/1.0")
+      .send({
+        idToken: "mock-google-id-token",
+      });
+
+    expect(response.status).toBe(200);
+
+    expect(mocks.googleLoginUser).toHaveBeenCalledWith(
+      { idToken: "mock-google-id-token" },
+      expect.objectContaining({
+        useragent: "PickCart-Test/1.0",
+      }),
+    );
+
+    expect(response.body).toMatchObject({
+      success: true,
+      data: {
+        user: {
+          id: "google-user-123",
+          email: "google@example.com",
+        },
+        accessToken: "google-access-token",
+      },
+    });
+
+    const cookies = response.headers["set-cookie"];
+    const cookieHeader = Array.isArray(cookies)
+      ? cookies.join("; ")
+      : String(cookies ?? "");
+
+    expect(cookieHeader).toContain("refreshToken=google-refresh-token");
+    expect(cookieHeader.toLowerCase()).toContain("httponly");
+    expect(cookieHeader.toLowerCase()).toContain("path=/api/auth");
   });
-
-  const cookies = response.headers["set-cookie"];
-  const cookieHeader = Array.isArray(cookies)
-    ? cookies.join("; ")
-    : String(cookies ?? "");
-
-  expect(cookieHeader).toContain("refreshToken=google-refresh-token");
-  expect(cookieHeader.toLowerCase()).toContain("httponly");
-  expect(cookieHeader.toLowerCase()).toContain("path=/api/auth");
-});
-
 });

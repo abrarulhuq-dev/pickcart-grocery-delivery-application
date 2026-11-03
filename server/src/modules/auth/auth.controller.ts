@@ -7,13 +7,13 @@ import {
   registerSchema,
 } from "./auth.validation.js";
 import {
-  AuthServiceError,
   googleLoginUser,
   loginUser,
   refreshAuthenticatedSession,
   registerUser,
 } from "./auth.services.js";
 import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
 
 const REFRESH_TOKEN_NAME = "refreshToken";
 
@@ -140,7 +140,7 @@ export const refreshController: RequestHandler = async (req, res, next) => {
       },
     });
   } catch (error) {
-    if (error instanceof AuthServiceError) {
+    if (error instanceof AppError) {
       res.clearCookie("refreshToken", {
         httpOnly: true,
         secure: env.NODE_ENV === "production",
