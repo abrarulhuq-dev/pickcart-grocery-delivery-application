@@ -1,0 +1,139 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  productCreate: vi.fn(),
+}));
+
+// mock prisma client to avoid making actual database calls during tests
+vi.mock("../../lib/prisma.js", () => ({
+  prisma: {
+    product: {
+      create: mocks.productCreate,
+    },
+  },
+}));
+
+import type { CreateProductInput } from "./products.validation.js";
+import { createProduct } from "./products.service.js";
+
+describe("Product Service", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe("createProduct", () => {
+    it("should create a product with its images  successfully", async () => {
+      const input = {
+        name: "Organic Rice",
+        slug: "organic-rice",
+        sku: "RICE-001",
+        description: "Premium organic rice",
+        brand: "Farm Fresh",
+        price: 120,
+        compareAtPrice: 150,
+        unitValue: 1,
+        unit: "KILOGRAM",
+        isOrganic: true,
+        images: [
+          {
+            url: "https://example.com/rice-1.jpg",
+            altText: "Rice packet",
+          },
+          {
+            url: "https://example.com/rice-2.jpg",
+            altText: "Rice grains",
+            position: 5,
+          },
+        ],
+      } satisfies CreateProductInput;
+
+      const createdProduct = {
+        id: "product-123",
+        ...input,
+        status: "DRAFT",
+        images: input.images,
+      };
+
+      mocks.productCreate.mockResolvedValue(createdProduct);
+
+      const result = await createProduct(input);
+
+      expect(result).toEqual(createdProduct);
+
+      expect(mocks.productCreate).toHaveBeenCalledWith({
+        data: {
+          name: input.name,
+          slug: input.slug,
+          sku: input.sku,
+          description: input.description,
+          brand: input.brand,
+          price: input.price,
+          compareAtPrice: input.compareAtPrice,
+          unitValue: input.unitValue,
+          unit: input.unit,
+          isOrganic: input.isOrganic,
+          images: {
+            create: [
+              {
+                url: "https://example.com/rice-1.jpg",
+                altText: "Rice packet",
+                position: 0,
+              },
+              {
+                url: "https://example.com/rice-2.jpg",
+                altText: "Rice grains",
+                position: 5,
+              },
+            ],
+          },
+        },
+        include: {
+          images: {
+            orderBy: {
+              position: "asc",
+            },
+          },
+        },
+      });
+
+      expect(mocks.productCreate).toHaveBeenCalledTimes(1);
+    });
+
+
+    it("creates a product without images", async () => {
+      const input = {
+        name: "Fresh Milk",
+        slug: "fresh-milk",
+        sku: "MILK-001",
+        description: "Fresh cow milk",
+        brand: "Farm Fresh",
+        price: 60,
+        unitValue: 1,
+        unit: "LITER",
+        isOrganic: false,
+      } satisfies CreateProductInput;
+
+      const createdProduct = {
+        id: "product-456",
+        ...input,
+        status: "DRAFT",
+        images: [],
+      };
+
+      mocks.productCreate.mockResolvedValue(createdProduct);
+
+      const result = await createProduct(input);
+
+      expect(result).toEqual(createdProduct);
+
+      expect(mocks.productCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            name: "Fresh Milk",
+            images: undefined,
+          }),
+        }),
+      );
+    });
+  });
+});
