@@ -10,7 +10,7 @@ vi.mock("./auth.tokens.js", () => ({
   VerifyAccessToken: mocks.VerifyAccessToken,
 }));
 
-import { authenticate } from "./auth.middleware.js";
+import { authenticate, authorizeRoles } from "./auth.middleware.js";
 
 describe("authenticate middleware", () => {
   const createMocks = (authorization?: string) => {
@@ -112,5 +112,85 @@ describe("authenticate middleware", () => {
       "valid-token",
     );
     expect(next).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+
+describe("authorizeRoles middleware", () => {
+  const createResponse = (auth?: {
+    userId: string;
+    role: "CUSTOMER" | "ADMIN";
+  }) => {
+    const res = {
+      locals: { auth },
+      status: vi.fn(),
+      json: vi.fn(),
+    };
+
+    res.status.mockReturnValue(res);
+    res.json.mockReturnValue(res);
+
+    return res;
+  };
+
+  it("allows an ADMIN user", () => {
+    const req = {} as Request;
+    const res = createResponse({
+      userId: "admin-123",
+      role: "ADMIN",
+    });
+    const next = vi.fn();
+
+    authorizeRoles("ADMIN")(
+      req,
+      res as unknown as Response,
+      next,
+    );
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(res.status).not.toHaveBeenCalled();
+    expect(res.json).not.toHaveBeenCalled();
+  });
+
+  it("rejects a CUSTOMER user with 403", () => {
+    const req = {} as Request;
+    const res = createResponse({
+      userId: "customer-123",
+      role: "CUSTOMER",
+    });
+    const next = vi.fn();
+
+    authorizeRoles("ADMIN")(
+      req,
+      res as unknown as Response,
+      next,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      message: "You do not have permission to perform this action",
+    });
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("rejects a missing authentication context with 401", () => {
+    const req = {} as Request;
+    const res = createResponse(undefined);
+    const next = vi.fn();
+
+    authorizeRoles("ADMIN")(
+      req,
+      res as unknown as Response,
+      next,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      message: "Authentication required",
+    });
+    expect(next).not.toHaveBeenCalled();
   });
 });
