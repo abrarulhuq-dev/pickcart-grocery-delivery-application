@@ -53,7 +53,7 @@ export async function createProduct(input: CreateProductInput) {
     ) {
       throw new ProductServiceError(
         "A product with this SKU or slug already exists.",
-        500,
+        409,
       );
     }
 

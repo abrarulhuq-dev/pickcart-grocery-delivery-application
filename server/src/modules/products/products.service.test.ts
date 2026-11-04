@@ -15,6 +15,8 @@ vi.mock("../../lib/prisma.js", () => ({
 
 import type { CreateProductInput } from "./products.validation.js";
 import { createProduct } from "./products.service.js";
+import { Prisma } from "../../../generated/prisma/client.js";
+import { AppError } from "../../utils/AppError.js";
 
 describe("Product Service", () => {
   beforeEach(() => {
@@ -99,7 +101,6 @@ describe("Product Service", () => {
       expect(mocks.productCreate).toHaveBeenCalledTimes(1);
     });
 
-
     it("creates a product without images", async () => {
       const input = {
         name: "Fresh Milk",
@@ -135,5 +136,59 @@ describe("Product Service", () => {
         }),
       );
     });
+  });
+
+  it("throws a 409 AppError when SKU or slug already exists", async () => {
+    const prismaError = new Prisma.PrismaClientKnownRequestError(
+      "Unique constraint failed",
+      {
+        code: "P2002",
+        clientVersion: "test",
+        meta: {
+          target: ["sku"],
+        },
+      },
+    );
+
+    mocks.productCreate.mockRejectedValue(prismaError);
+
+    const input = {
+      name: "Organic Rice",
+      slug: "organic-rice",
+      sku: "RICE-001",
+      description: "Premium organic rice",
+      brand: "Farm Fresh",
+      price: 120,
+      unitValue: 1,
+      unit: "KILOGRAM",
+      isOrganic: true,
+    } satisfies CreateProductInput;
+
+    await expect(createProduct(input)).rejects.toMatchObject({
+      message: "A product with this SKU or slug already exists.",
+      statusCode: 409,
+    });
+
+    expect(mocks.productCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("rethrows unexpected database errors", async () => {
+    const databaseError = new Error("Database connection failed");
+
+    mocks.productCreate.mockRejectedValue(databaseError);
+
+    const input = {
+      name: "Organic Rice",
+      slug: "organic-rice",
+      sku: "RICE-001",
+      description: "Premium organic rice",
+      brand: "Farm Fresh",
+      price: 120,
+      unitValue: 1,
+      unit: "KILOGRAM",
+      isOrganic: true,
+    } satisfies CreateProductInput;
+
+    await expect(createProduct(input)).rejects.toBe(databaseError);
   });
 });
