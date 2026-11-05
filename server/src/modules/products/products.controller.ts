@@ -21,14 +21,13 @@ export const createProductController: RequestHandler = async (
       });
     }
 
+
     const product = await createProduct(validation.data);
 
     return res.status(201).json({
       success: true,
       message: "Product created successfully",
-      data: {
-        product,
-      },
+      data: product,
     });
   } catch (error) {
     return next(error);

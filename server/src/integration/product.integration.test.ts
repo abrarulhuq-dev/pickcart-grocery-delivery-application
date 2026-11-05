@@ -1,0 +1,260 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import request from "supertest";
+
+import app from "../app.js";
+import { prisma } from "../lib/prisma.js";
+
+describe("Products integration", () => {
+  const adminEmail = `admin-${randomUUID()}@test.com`;
+  const customerEmail = `customer-${randomUUID()}@test.com`;
+  const password = "TestPassword123!";
+
+  const productSku = `TEST-${randomUUID()}`;
+  const productSlug = `test-product-${randomUUID()}`;
+  const duplicateSku = `TEST-${randomUUID()}`;
+  const duplicateSkuSlug1 = `test-sku-one-${randomUUID()}`;
+  const duplicateSkuSlug2 = `test-sku-two-${randomUUID()}`;
+
+  const duplicateSlug = `test-slug-${randomUUID()}`;
+const duplicateSlugSku1 = `TEST-${randomUUID()}`;
+const duplicateSlugSku2 = `TEST-${randomUUID()}`;
+
+  let adminToken: string;
+  let customerToken: string;
+
+  beforeAll(async () => {
+    await prisma.$connect();
+
+    // Register admin user
+    await request(app)
+      .post("/api/auth/register")
+      .send({
+        name: "Test Admin",
+        email: adminEmail,
+        password,
+      })
+      .expect(201);
+
+    // Register customer user
+    await request(app)
+      .post("/api/auth/register")
+      .send({
+        name: "Test Customer",
+        email: customerEmail,
+        password,
+      })
+      .expect(201);
+
+    // Promote admin in the database
+    await prisma.user.update({
+      where: { email: adminEmail },
+      data: { role: "ADMIN" },
+    });
+
+    // Log in again to receive a token containing ADMIN role
+    const adminLogin = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: adminEmail,
+        password,
+      })
+      .expect(200);
+
+    adminToken = adminLogin.body.data.accessToken;
+
+    // Customer login
+    const customerLogin = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: customerEmail,
+        password,
+      })
+      .expect(200);
+
+    customerToken = customerLogin.body.data.accessToken;
+  });
+
+  afterAll(async () => {
+    await prisma.user.deleteMany({
+      where: {
+        email: {
+          in: [adminEmail, customerEmail],
+        },
+      },
+    });
+
+   await prisma.product.deleteMany({
+  where: {
+    sku: {
+      in: [
+        productSku,
+        duplicateSku,
+        duplicateSlugSku1,
+      ],
+    },
+  },
+});
+
+    await prisma.$disconnect();
+  });
+
+  it("creates the admin and customer test users", async () => {
+    const admin = await prisma.user.findUnique({
+      where: { email: adminEmail },
+    });
+
+    const customer = await prisma.user.findUnique({
+      where: { email: customerEmail },
+    });
+
+    expect(admin).not.toBeNull();
+    expect(admin?.role).toBe("ADMIN");
+
+    expect(customer).not.toBeNull();
+    expect(customer?.role).toBe("CUSTOMER");
+
+    expect(adminToken).toBeTruthy();
+    expect(customerToken).toBeTruthy();
+  });
+
+  it("should reject product creation without an access token", async () => {
+    const response = await request(app).post("/api/products").send({});
+
+    expect(response.status).toBe(401);
+  });
+
+  it("should reject product creation by a CUSTOMER", async () => {
+    const response = await request(app)
+      .post("/api/products")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({});
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe(
+      "You do not have permission to perform this action",
+    );
+  });
+
+  it("should allow an ADMIN to create a product with images", async () => {
+    const productData = {
+      name: "Organic Test Apple",
+      slug: productSlug,
+      sku: productSku,
+      description: "Fresh organic apples for integration testing",
+      brand: "PickCart",
+      price: 120,
+      compareAtPrice: 150,
+      unitValue: 1,
+      unit: "KILOGRAM",
+      isOrganic: true,
+      images: [
+        {
+          url: "https://example.com/apple-1.jpg",
+          altText: "Fresh organic apple",
+        },
+        {
+          url: "https://example.com/apple-2.jpg",
+          altText: "Organic apple close-up",
+        },
+      ],
+    };
+
+    const response = await request(app)
+      .post("/api/products")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send(productData);
+
+    expect(response.status).toBe(201);
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.name).toBe("Organic Test Apple");
+
+    // Verify actual database persistence
+    const savedProduct = await prisma.product.findUnique({
+      where: { sku: productSku.toUpperCase() },
+      include: {
+        images: {
+          orderBy: { position: "asc" },
+        },
+      },
+    });
+
+    expect(savedProduct).not.toBeNull();
+    expect(savedProduct?.slug).toBe(productSlug);
+    expect(savedProduct?.status).toBe("DRAFT");
+
+    expect(savedProduct?.images).toHaveLength(2);
+    expect(savedProduct?.images[0]?.position).toBe(0);
+    expect(savedProduct?.images[1]?.position).toBe(1);
+  });
+
+  it("should reject a product with a duplicate SKU", async () => {
+    const productData = {
+      name: "Test Product",
+      description: "Testing duplicate SKU",
+      brand: "PickCart",
+      price: 100,
+      unitValue: 1,
+      unit: "PIECE",
+      sku: duplicateSku,
+      slug: duplicateSkuSlug1,
+    };
+
+    // Create the first product
+    await request(app)
+      .post("/api/products")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send(productData)
+      .expect(201);
+
+    // Attempt to create another product with the same SKU
+    const response = await request(app)
+      .post("/api/products")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        ...productData,
+        name: "Another Test Product",
+        slug: duplicateSkuSlug2,
+      });
+
+    expect(response.status).toBe(409);
+    expect(response.body.message).toBe(
+      "A product with this SKU or slug already exists.",
+    );
+  });
+
+  it("should reject a product with a duplicate slug", async () => {
+  const productData = {
+    name: "Test Product",
+    description: "Testing duplicate slug",
+    brand: "PickCart",
+    price: 100,
+    unitValue: 1,
+    unit: "PIECE",
+    sku: duplicateSlugSku1,
+    slug: duplicateSlug,
+  };
+
+  // Create the first product
+  await request(app)
+    .post("/api/products")
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send(productData)
+    .expect(201);
+
+  // Attempt to create another product with the same slug
+  const response = await request(app)
+    .post("/api/products")
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({
+      ...productData,
+      name: "Another Test Product",
+      sku: duplicateSlugSku2,
+    });
+
+  expect(response.status).toBe(409);
+  expect(response.body.message).toBe(
+    "A product with this SKU or slug already exists."
+  );
+});
+});
