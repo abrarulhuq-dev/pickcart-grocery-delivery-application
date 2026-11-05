@@ -17,8 +17,10 @@ describe("Products integration", () => {
   const duplicateSkuSlug2 = `test-sku-two-${randomUUID()}`;
 
   const duplicateSlug = `test-slug-${randomUUID()}`;
-const duplicateSlugSku1 = `TEST-${randomUUID()}`;
-const duplicateSlugSku2 = `TEST-${randomUUID()}`;
+  const duplicateSlugSku1 = `TEST-${randomUUID()}`;
+  const duplicateSlugSku2 = `TEST-${randomUUID()}`;
+
+  const invalidProductSku = `TEST-${randomUUID()}`;
 
   let adminToken: string;
   let customerToken: string;
@@ -84,17 +86,13 @@ const duplicateSlugSku2 = `TEST-${randomUUID()}`;
       },
     });
 
-   await prisma.product.deleteMany({
-  where: {
-    sku: {
-      in: [
-        productSku,
-        duplicateSku,
-        duplicateSlugSku1,
-      ],
-    },
-  },
-});
+    await prisma.product.deleteMany({
+      where: {
+        sku: {
+          in: [productSku, duplicateSku, duplicateSlugSku1],
+        },
+      },
+    });
 
     await prisma.$disconnect();
   });
@@ -224,37 +222,63 @@ const duplicateSlugSku2 = `TEST-${randomUUID()}`;
   });
 
   it("should reject a product with a duplicate slug", async () => {
-  const productData = {
-    name: "Test Product",
-    description: "Testing duplicate slug",
-    brand: "PickCart",
-    price: 100,
-    unitValue: 1,
-    unit: "PIECE",
-    sku: duplicateSlugSku1,
-    slug: duplicateSlug,
-  };
+    const productData = {
+      name: "Test Product",
+      description: "Testing duplicate slug",
+      brand: "PickCart",
+      price: 100,
+      unitValue: 1,
+      unit: "PIECE",
+      sku: duplicateSlugSku1,
+      slug: duplicateSlug,
+    };
 
-  // Create the first product
-  await request(app)
-    .post("/api/products")
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send(productData)
-    .expect(201);
+    // Create the first product
+    await request(app)
+      .post("/api/products")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send(productData)
+      .expect(201);
 
-  // Attempt to create another product with the same slug
-  const response = await request(app)
-    .post("/api/products")
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({
-      ...productData,
-      name: "Another Test Product",
-      sku: duplicateSlugSku2,
+    // Attempt to create another product with the same slug
+    const response = await request(app)
+      .post("/api/products")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        ...productData,
+        name: "Another Test Product",
+        sku: duplicateSlugSku2,
+      });
+
+    expect(response.status).toBe(409);
+    expect(response.body.message).toBe(
+      "A product with this SKU or slug already exists.",
+    );
+  });
+  it("should reject invalid product data", async () => {
+    const response = await request(app)
+      .post("/api/products")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        name: "", // Invalid: empty name
+        slug: `invalid-product-${randomUUID()}`,
+        sku: invalidProductSku,
+        description: "Invalid product test",
+        brand: "PickCart",
+        price: -100, // Invalid: price must be positive
+        unitValue: 1,
+        unit: "PIECE",
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.success).toBe(false);
+    expect(response.body.message).toBe("Invalid product data");
+
+    // Confirm no product was created
+    const savedProduct = await prisma.product.findUnique({
+      where: { sku: invalidProductSku },
     });
 
-  expect(response.status).toBe(409);
-  expect(response.body.message).toBe(
-    "A product with this SKU or slug already exists."
-  );
-});
+    expect(savedProduct).toBeNull();
+  });
 });
