@@ -281,4 +281,12 @@ describe("Products integration", () => {
 
     expect(savedProduct).toBeNull();
   });
+  it("should reject product creation with an invalid access token", async () => {
+  const response = await request(app)
+    .post("/api/products")
+    .set("Authorization", "Bearer invalid-token")
+    .send({});
+
+  expect(response.status).toBe(401);
+});
 });
