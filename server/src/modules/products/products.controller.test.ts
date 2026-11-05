@@ -67,9 +67,7 @@ describe("Product controller", () => {
       expect(res.json).toHaveBeenCalledWith({
         success: true,
         message: "Product created successfully",
-        data: {
-          product: createdProduct,
-        },
+        data: createdProduct,
       });
 
       expect(next).not.toHaveBeenCalled();
