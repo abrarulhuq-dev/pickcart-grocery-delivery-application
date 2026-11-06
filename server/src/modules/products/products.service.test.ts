@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   productCreate: vi.fn(),
+  mockProductFindFirst: vi.fn(),
 }));
 
 // mock prisma client to avoid making actual database calls during tests
@@ -9,12 +10,13 @@ vi.mock("../../lib/prisma.js", () => ({
   prisma: {
     product: {
       create: mocks.productCreate,
+      findFirst: mocks.mockProductFindFirst,
     },
   },
 }));
 
 import type { CreateProductInput } from "./products.validation.js";
-import { createProduct } from "./products.service.js";
+import { createProduct, getProductbySlug } from "./products.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { AppError } from "../../utils/AppError.js";
 
@@ -136,59 +138,103 @@ describe("Product Service", () => {
         }),
       );
     });
-  });
 
-  it("throws a 409 AppError when SKU or slug already exists", async () => {
-    const prismaError = new Prisma.PrismaClientKnownRequestError(
-      "Unique constraint failed",
-      {
-        code: "P2002",
-        clientVersion: "test",
-        meta: {
-          target: ["sku"],
+    it("throws a 409 AppError when SKU or slug already exists", async () => {
+      const prismaError = new Prisma.PrismaClientKnownRequestError(
+        "Unique constraint failed",
+        {
+          code: "P2002",
+          clientVersion: "test",
+          meta: {
+            target: ["sku"],
+          },
         },
-      },
-    );
+      );
 
-    mocks.productCreate.mockRejectedValue(prismaError);
+      mocks.productCreate.mockRejectedValue(prismaError);
 
-    const input = {
-      name: "Organic Rice",
-      slug: "organic-rice",
-      sku: "RICE-001",
-      description: "Premium organic rice",
-      brand: "Farm Fresh",
-      price: 120,
-      unitValue: 1,
-      unit: "KILOGRAM",
-      isOrganic: true,
-    } satisfies CreateProductInput;
+      const input = {
+        name: "Organic Rice",
+        slug: "organic-rice",
+        sku: "RICE-001",
+        description: "Premium organic rice",
+        brand: "Farm Fresh",
+        price: 120,
+        unitValue: 1,
+        unit: "KILOGRAM",
+        isOrganic: true,
+      } satisfies CreateProductInput;
 
-    await expect(createProduct(input)).rejects.toMatchObject({
-      message: "A product with this SKU or slug already exists.",
-      statusCode: 409,
+      await expect(createProduct(input)).rejects.toMatchObject({
+        message: "A product with this SKU or slug already exists.",
+        statusCode: 409,
+      });
+
+      expect(mocks.productCreate).toHaveBeenCalledTimes(1);
     });
 
-    expect(mocks.productCreate).toHaveBeenCalledTimes(1);
+    it("rethrows unexpected database errors", async () => {
+      const databaseError = new Error("Database connection failed");
+
+      mocks.productCreate.mockRejectedValue(databaseError);
+
+      const input = {
+        name: "Organic Rice",
+        slug: "organic-rice",
+        sku: "RICE-001",
+        description: "Premium organic rice",
+        brand: "Farm Fresh",
+        price: 120,
+        unitValue: 1,
+        unit: "KILOGRAM",
+        isOrganic: true,
+      } satisfies CreateProductInput;
+
+      await expect(createProduct(input)).rejects.toBe(databaseError);
+    });
   });
 
-  it("rethrows unexpected database errors", async () => {
-    const databaseError = new Error("Database connection failed");
+  describe("getProductBySlug", () => {
+    it("should return an active product with ordered images", async () => {
+      const mockProduct = {
+        id: "product-123",
+        name: "Organic Apple",
+        slug: "organic-apple",
+        status: "ACTIVE",
+        images: [
+          { url: "image-1.jpg", position: 0 },
+          { url: "image-2.jpg", position: 1 },
+        ],
+      };
 
-    mocks.productCreate.mockRejectedValue(databaseError);
+      mocks.mockProductFindFirst.mockResolvedValue(mockProduct);
 
-    const input = {
-      name: "Organic Rice",
-      slug: "organic-rice",
-      sku: "RICE-001",
-      description: "Premium organic rice",
-      brand: "Farm Fresh",
-      price: 120,
-      unitValue: 1,
-      unit: "KILOGRAM",
-      isOrganic: true,
-    } satisfies CreateProductInput;
+      const result = await getProductbySlug("organic-apple");
 
-    await expect(createProduct(input)).rejects.toBe(databaseError);
+      expect(mocks.mockProductFindFirst).toHaveBeenCalledWith({
+        where: {
+          slug: "organic-apple",
+          status: "ACTIVE",
+        },
+        include: {
+          images: {
+            orderBy: {
+              position: "asc",
+            },
+          },
+        },
+      });
+
+      expect(result).toEqual(mockProduct);
+    });
+
+    it("should throw 404 when product is not found", async () => {
+      mocks.mockProductFindFirst.mockResolvedValue(null);
+
+      await expect(getProductbySlug("unknown-product")).rejects.toMatchObject({
+        message: "Product not found",
+        statusCode: 404,
+      });
+    });
   });
 });
