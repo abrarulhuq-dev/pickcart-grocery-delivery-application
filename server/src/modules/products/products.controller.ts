@@ -1,6 +1,6 @@
 import { RequestHandler } from "express";
 import { createProductSchema } from "./products.validation.js";
-import { createProduct } from "./products.service.js";
+import { createProduct, getProductbySlug } from "./products.service.js";
 
 export const createProductController: RequestHandler = async (
   req,
@@ -28,6 +28,28 @@ export const createProductController: RequestHandler = async (
       success: true,
       message: "Product created successfully",
       data: product,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const getProductBySlugController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const { slug } = req.params as { slug: string };
+
+    const product = await getProductbySlug(slug);
+
+    return res.status(200).json({
+      success: true,
+      message: "Product retrieved successfully",
+      data: {
+        product,
+      },
     });
   } catch (error) {
     return next(error);

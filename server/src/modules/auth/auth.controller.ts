@@ -60,7 +60,6 @@ export const registerController: RequestHandler = async (req, res, next) => {
       },
     });
   } catch (error) {
-    console.log("Something went wrong", error);
     return next(error);
   }
 };
@@ -96,7 +95,6 @@ export const loginController: RequestHandler = async (req, res, next) => {
       },
     });
   } catch (error) {
-    console.log(error);
     return next(error);
   }
 };

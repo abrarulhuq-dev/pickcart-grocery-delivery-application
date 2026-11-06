@@ -226,7 +226,6 @@ describe("Auth refresh and logout controllers", () => {
       .post("/api/auth/refresh")
       .set("Cookie", "refreshToken=invalid-token");
 
-    console.log("Response headers:", response.headers["set-cookie"]); // Debugging line
 
     expect(response.status).toBe(401);
     const setCookie = String(response.headers["set-cookie"]);
