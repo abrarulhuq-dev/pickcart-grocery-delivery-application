@@ -1,18 +1,17 @@
-
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Request, Response } from "express";
 
 const mocks = vi.hoisted(() => ({
   createProduct: vi.fn(),
+  mockGetProductBySlug: vi.fn(),
 }));
 
 vi.mock("./products.service.js", () => ({
   createProduct: mocks.createProduct,
+  getProductbySlug: mocks.mockGetProductBySlug,
 }));
 
-
-
-import { createProductController } from "./products.controller.js";
+import { createProductController, getProductBySlugController } from "./products.controller.js";
 
 describe("Product controller", () => {
   beforeEach(() => {
@@ -24,7 +23,12 @@ describe("Product controller", () => {
     json: vi.fn().mockReturnThis(),
   });
 
-  describe("Production controller", () => {
+  describe("createProductController", () => {
+     beforeEach(() => {
+      vi.clearAllMocks();
+    });
+
+     describe("Production controller", () => {
     it("creates a product and returns 201", async () => {
       const productInput = {
         name: "Organic Rice",
@@ -136,4 +140,70 @@ describe("Product controller", () => {
       expect(res.status).not.toHaveBeenCalled();
     });
   });
+
+  describe("getProductBySlugController", () => {
+   
+    it("should return a product successfully", async () => {
+      const mockProduct = {
+        id: "product-123",
+        name: "Organic Apple",
+        slug: "organic-apple",
+        status: "ACTIVE",
+        images: [],
+      };
+
+      mocks.mockGetProductBySlug.mockResolvedValue(mockProduct);
+
+      const req = {
+        params: { slug: "organic-apple" },
+      } as any;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+      const next = vi.fn();
+
+      await getProductBySlugController(req, res, next);
+
+      expect(mocks.mockGetProductBySlug).toHaveBeenCalledWith("organic-apple");
+
+      expect(res.status).toHaveBeenCalledWith(200);
+
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Product retrieved successfully",
+        data: {
+          product: mockProduct,
+        },
+      });
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should forward service errors to the error handler", async () => {
+      const error = new Error("Database connection failed");
+
+      mocks.mockGetProductBySlug.mockRejectedValue(error);
+
+      const req = {
+        params: { slug: "organic-apple" },
+      } as any;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+      const next = vi.fn();
+
+      await getProductBySlugController(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(error);
+    });
+  });
+
+  });
+ 
 });
