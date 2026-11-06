@@ -339,4 +339,52 @@ describe("Products integration", () => {
   expect(response.body.data.images[0].position).toBe(0);
   expect(response.body.data.images[1].position).toBe(1);
 });
+it("should not expose DRAFT or ARCHIVED products publicly", async () => {
+  const draftSlug = `draft-${randomUUID()}`;
+  const archivedSlug = `archived-${randomUUID()}`;
+
+  await prisma.product.createMany({
+    data: [
+      {
+        name: "Draft Test Product",
+        slug: draftSlug,
+        sku: `TEST-${randomUUID()}`,
+        description: "Draft product",
+        brand: "PickCart",
+        price: 100,
+        unitValue: 1,
+        unit: "PIECE",
+        status: "DRAFT",
+      },
+      {
+        name: "Archived Test Product",
+        slug: archivedSlug,
+        sku: `TEST-${randomUUID()}`,
+        description: "Archived product",
+        brand: "PickCart",
+        price: 100,
+        unitValue: 1,
+        unit: "PIECE",
+        status: "ARCHIVED",
+      },
+    ],
+  });
+
+  const draftResponse = await request(app)
+    .get(`/api/products/${draftSlug}`);
+
+  const archivedResponse = await request(app)
+    .get(`/api/products/${archivedSlug}`);
+
+  const missingResponse = await request(app)
+    .get(`/api/products/nonexistent-${randomUUID()}`);
+
+  expect(draftResponse.status).toBe(404);
+  expect(archivedResponse.status).toBe(404);
+  expect(missingResponse.status).toBe(404);
+
+  expect(draftResponse.body.message).toBe("Product not found");
+  expect(archivedResponse.body.message).toBe("Product not found");
+  expect(missingResponse.body.message).toBe("Product not found");
+});
 });
