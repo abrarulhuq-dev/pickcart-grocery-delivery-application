@@ -22,6 +22,9 @@ describe("Products integration", () => {
 
   const invalidProductSku = `TEST-${randomUUID()}`;
 
+  const activeProductSku = `TEST-${randomUUID()}`;
+  const activeProductSlug = `active-product-${randomUUID()}`;
+
   let adminToken: string;
   let customerToken: string;
 
@@ -282,11 +285,58 @@ describe("Products integration", () => {
     expect(savedProduct).toBeNull();
   });
   it("should reject product creation with an invalid access token", async () => {
-  const response = await request(app)
-    .post("/api/products")
-    .set("Authorization", "Bearer invalid-token")
-    .send({});
+    const response = await request(app)
+      .post("/api/products")
+      .set("Authorization", "Bearer invalid-token")
+      .send({});
 
-  expect(response.status).toBe(401);
+    expect(response.status).toBe(401);
+  });
+
+  it("should retrieve an active product by slug with its images", async () => {
+  // Arrange: create an active product in the test database
+  await prisma.product.create({
+    data: {
+      name: "Active Test Apple",
+      slug: activeProductSlug,
+      sku: activeProductSku,
+      description: "An active product for integration testing",
+      brand: "PickCart",
+      price: 120,
+      unitValue: 1,
+      unit: "KILOGRAM",
+      isOrganic: true,
+      status: "ACTIVE",
+      images: {
+        create: [
+          {
+            url: "https://example.com/apple-1.jpg",
+            altText: "Apple image one",
+            position: 0,
+          },
+          {
+            url: "https://example.com/apple-2.jpg",
+            altText: "Apple image two",
+            position: 1,
+          },
+        ],
+      },
+    },
+  });
+  // Act: retrieve through the real HTTP endpoint
+  const response = await request(app)
+    .get(`/api/products/${activeProductSlug}`);
+
+
+  // Assert: HTTP response
+  expect(response.status).toBe(200);
+  expect(response.body.success).toBe(true);
+  expect(response.body.data.slug).toBe(activeProductSlug);
+  expect(response.body.data.status).toBe("ACTIVE");
+
+  // Assert: images are included and ordered
+  expect(response.body.data.images).toHaveLength(2);
+  expect(response.body.data.images[0].position).toBe(0);
+  expect(response.body.data.images[1].position).toBe(1);
 });
 });
