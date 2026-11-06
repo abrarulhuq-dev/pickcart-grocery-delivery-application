@@ -24,6 +24,10 @@ describe("Products integration", () => {
 
   const activeProductSku = `TEST-${randomUUID()}`;
   const activeProductSlug = `active-product-${randomUUID()}`;
+  const draftSlug = `draft-${randomUUID()}`;
+  const archivedSlug = `archived-${randomUUID()}`;
+  const draftProductSku = `TEST-${randomUUID()}`;
+  const archivedProductSku = `TEST-${randomUUID()}`;
 
   let adminToken: string;
   let customerToken: string;
@@ -92,7 +96,16 @@ describe("Products integration", () => {
     await prisma.product.deleteMany({
       where: {
         sku: {
-          in: [productSku, duplicateSku, duplicateSlugSku1],
+          in: [
+            productSku,
+            duplicateSku,
+            duplicateSlugSku1,
+            duplicateSlugSku2,
+            invalidProductSku,
+            activeProductSku,
+            draftProductSku,
+            archivedProductSku,
+          ],
         },
       },
     });
@@ -294,97 +307,97 @@ describe("Products integration", () => {
   });
 
   it("should retrieve an active product by slug with its images", async () => {
-  // Arrange: create an active product in the test database
-  await prisma.product.create({
-    data: {
-      name: "Active Test Apple",
-      slug: activeProductSlug,
-      sku: activeProductSku,
-      description: "An active product for integration testing",
-      brand: "PickCart",
-      price: 120,
-      unitValue: 1,
-      unit: "KILOGRAM",
-      isOrganic: true,
-      status: "ACTIVE",
-      images: {
-        create: [
-          {
-            url: "https://example.com/apple-1.jpg",
-            altText: "Apple image one",
-            position: 0,
-          },
-          {
-            url: "https://example.com/apple-2.jpg",
-            altText: "Apple image two",
-            position: 1,
-          },
-        ],
-      },
-    },
-  });
-  // Act: retrieve through the real HTTP endpoint
-  const response = await request(app)
-    .get(`/api/products/${activeProductSlug}`);
-
-
-  // Assert: HTTP response
-  expect(response.status).toBe(200);
-  expect(response.body.success).toBe(true);
-  expect(response.body.data.slug).toBe(activeProductSlug);
-  expect(response.body.data.status).toBe("ACTIVE");
-
-  // Assert: images are included and ordered
-  expect(response.body.data.images).toHaveLength(2);
-  expect(response.body.data.images[0].position).toBe(0);
-  expect(response.body.data.images[1].position).toBe(1);
-});
-it("should not expose DRAFT or ARCHIVED products publicly", async () => {
-  const draftSlug = `draft-${randomUUID()}`;
-  const archivedSlug = `archived-${randomUUID()}`;
-
-  await prisma.product.createMany({
-    data: [
-      {
-        name: "Draft Test Product",
-        slug: draftSlug,
-        sku: `TEST-${randomUUID()}`,
-        description: "Draft product",
+    // Arrange: create an active product in the test database
+    await prisma.product.create({
+      data: {
+        name: "Active Test Apple",
+        slug: activeProductSlug,
+        sku: activeProductSku,
+        description: "An active product for integration testing",
         brand: "PickCart",
-        price: 100,
+        price: 120,
         unitValue: 1,
-        unit: "PIECE",
-        status: "DRAFT",
+        unit: "KILOGRAM",
+        isOrganic: true,
+        status: "ACTIVE",
+        images: {
+          create: [
+            {
+              url: "https://example.com/apple-1.jpg",
+              altText: "Apple image one",
+              position: 0,
+            },
+            {
+              url: "https://example.com/apple-2.jpg",
+              altText: "Apple image two",
+              position: 1,
+            },
+          ],
+        },
       },
-      {
-        name: "Archived Test Product",
-        slug: archivedSlug,
-        sku: `TEST-${randomUUID()}`,
-        description: "Archived product",
-        brand: "PickCart",
-        price: 100,
-        unitValue: 1,
-        unit: "PIECE",
-        status: "ARCHIVED",
-      },
-    ],
+    });
+    // Act: retrieve through the real HTTP endpoint
+    const response = await request(app).get(
+      `/api/products/${activeProductSlug}`,
+    );
+
+    // Assert: HTTP response
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.slug).toBe(activeProductSlug);
+    expect(response.body.data.status).toBe("ACTIVE");
+
+    // Assert: images are included and ordered
+    expect(response.body.data.images).toHaveLength(2);
+    expect(response.body.data.images[0].position).toBe(0);
+    expect(response.body.data.images[1].position).toBe(1);
   });
+  it("should not expose DRAFT or ARCHIVED products publicly", async () => {
 
-  const draftResponse = await request(app)
-    .get(`/api/products/${draftSlug}`);
 
-  const archivedResponse = await request(app)
-    .get(`/api/products/${archivedSlug}`);
+    await prisma.product.createMany({
+      data: [
+        {
+          name: "Draft Test Product",
+          slug: draftSlug,
+          sku: draftProductSku,
+          description: "Draft product",
+          brand: "PickCart",
+          price: 100,
+          unitValue: 1,
+          unit: "PIECE",
+          status: "DRAFT",
+        },
+        {
+          name: "Archived Test Product",
+          slug: archivedSlug,
+          sku: archivedProductSku,
+          description: "Archived product",
+          brand: "PickCart",
+          price: 100,
+          unitValue: 1,
+          unit: "PIECE",
+          status: "ARCHIVED",
+        },
+      ],
+    });
 
-  const missingResponse = await request(app)
-    .get(`/api/products/nonexistent-${randomUUID()}`);
+    const draftResponse = await request(app).get(`/api/products/${draftSlug}`);
 
-  expect(draftResponse.status).toBe(404);
-  expect(archivedResponse.status).toBe(404);
-  expect(missingResponse.status).toBe(404);
+    const archivedResponse = await request(app).get(
+      `/api/products/${archivedSlug}`,
+    );
 
-  expect(draftResponse.body.message).toBe("Product not found");
-  expect(archivedResponse.body.message).toBe("Product not found");
-  expect(missingResponse.body.message).toBe("Product not found");
-});
+    const missingResponse = await request(app).get(
+      `/api/products/nonexistent-${randomUUID()}`,
+    );
+
+    expect(draftResponse.status).toBe(404);
+    expect(archivedResponse.status).toBe(404);
+    expect(missingResponse.status).toBe(404);
+
+    expect(draftResponse.body.message).toBe("Product not found");
+    expect(archivedResponse.body.message).toBe("Product not found");
+    expect(missingResponse.body.message).toBe("Product not found");
+  });
 });
