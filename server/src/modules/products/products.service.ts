@@ -60,3 +60,26 @@ export async function createProduct(input: CreateProductInput) {
     throw error;
   }
 }
+
+export async function getProductbySlug (slug: string) {
+ const product = await prisma.product.findFirst({
+  where: {
+    slug,
+    status: "ACTIVE", 
+  },
+  include: {
+    images: {
+      orderBy: {
+        position: "asc",
+      },
+    },
+  },
+ });
+
+  if (!product) {
+    throw new AppError("Product not found", 404);
+  }
+
+  return product;
+
+}
