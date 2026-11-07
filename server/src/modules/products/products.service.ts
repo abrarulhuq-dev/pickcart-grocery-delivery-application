@@ -1,7 +1,7 @@
 import { Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
-import { CreateProductInput } from "./products.validation.js";
+import { CreateProductInput, ProductListQuery } from "./products.validation.js";
 
 export class ProductServiceError extends AppError {
   constructor(message: string, statusCode: number) {
@@ -83,3 +83,46 @@ export async function getProductbySlug (slug: string) {
   return product;
 
 }
+
+export const getProducts = async (query: ProductListQuery) => {
+  const { page, limit } = query;
+
+  const skip = (page - 1) * limit;
+
+  const where = {
+    status: "ACTIVE" as const,
+  };
+
+  const [products, total] = await prisma.$transaction([
+    prisma.product.findMany({
+      where,
+      skip,
+      take: limit,
+      orderBy: {
+        createdAt: "desc",
+      },
+      include: {
+        images: {
+          orderBy: {
+            position: "asc",
+          },
+          take: 1,
+        },
+      },
+    }),
+
+    prisma.product.count({
+      where,
+    }),
+  ]);
+
+  return {
+    products,
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};

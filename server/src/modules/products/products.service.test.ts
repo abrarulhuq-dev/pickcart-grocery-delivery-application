@@ -3,26 +3,40 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   productCreate: vi.fn(),
   mockProductFindFirst: vi.fn(),
+  mockProductFindMany: vi.fn(),
+  count: vi.fn(),
+  mocktransaction: vi.fn(),
 }));
 
 // mock prisma client to avoid making actual database calls during tests
 vi.mock("../../lib/prisma.js", () => ({
   prisma: {
+    $transaction: mocks.mocktransaction,
     product: {
       create: mocks.productCreate,
       findFirst: mocks.mockProductFindFirst,
+      findMany: mocks.mockProductFindMany,
+      count: mocks.count,
     },
   },
 }));
 
 import type { CreateProductInput } from "./products.validation.js";
-import { createProduct, getProductbySlug } from "./products.service.js";
+import {
+  createProduct,
+  getProductbySlug,
+  getProducts,
+} from "./products.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { AppError } from "../../utils/AppError.js";
 
 describe("Product Service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
+    mocks.mocktransaction.mockImplementation(async (operations) =>
+      Promise.all(operations),
+    );
   });
 
   describe("createProduct", () => {
@@ -235,6 +249,69 @@ describe("Product Service", () => {
         message: "Product not found",
         statusCode: 404,
       });
+    });
+  });
+
+  describe("getProducts", () => {
+    it("should return paginated active products", async () => {
+      const mockProducts = [
+        {
+          id: "product-1",
+          name: "Apple",
+          status: "ACTIVE",
+          images: [],
+        },
+      ];
+
+      mocks.mockProductFindMany.mockResolvedValue(mockProducts);
+      mocks.count.mockResolvedValue(25);
+
+      const query = {
+        page: 2,
+        limit: 10,
+      };
+
+      const result = await getProducts(query);
+
+      expect(mocks.mockProductFindMany).toHaveBeenCalledWith({
+        where: { status: "ACTIVE" },
+        skip: 10,
+        take: 10,
+        orderBy: { createdAt: "desc" },
+        include: {
+          images: {
+            orderBy: { position: "asc" },
+            take: 1,
+          },
+        },
+      });
+
+      expect(mocks.count).toHaveBeenCalledWith({
+        where: { status: "ACTIVE" },
+      });
+
+      expect(result).toEqual({
+        products: mockProducts,
+        pagination: {
+          total: 25,
+          page: 2,
+          limit: 10,
+          totalPages: 3,
+        },
+      });
+    });
+
+    it("should return zero total pages when no products exist", async () => {
+      mocks.mockProductFindMany.mockResolvedValue([]);
+      mocks.count.mockResolvedValue(0);
+
+      const result = await getProducts({
+        page: 1,
+        limit: 12,
+      });
+
+      expect(result.pagination.totalPages).toBe(0);
+      expect(result.products).toEqual([]);
     });
   });
 });
