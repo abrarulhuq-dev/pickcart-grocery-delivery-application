@@ -174,9 +174,7 @@ describe("Product controller", () => {
       expect(res.json).toHaveBeenCalledWith({
         success: true,
         message: "Product retrieved successfully",
-        data: {
-          product: mockProduct,
-        },
+        data: mockProduct,
       });
 
       expect(next).not.toHaveBeenCalled();

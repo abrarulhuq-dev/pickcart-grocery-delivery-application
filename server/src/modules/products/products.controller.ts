@@ -1,6 +1,6 @@
 import { RequestHandler } from "express";
-import { createProductSchema } from "./products.validation.js";
-import { createProduct, getProductbySlug } from "./products.service.js";
+import { createProductSchema, productListQuerySchema } from "./products.validation.js";
+import { createProduct, getProductbySlug, getProducts } from "./products.service.js";
 
 export const createProductController: RequestHandler = async (
   req,
@@ -51,5 +51,36 @@ export const getProductBySlugController: RequestHandler = async (
     });
   } catch (error) {
     return next(error);
+  }
+};
+
+export const getProductsController : RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    // 1. Validate query parameters
+    const validation = productListQuerySchema.safeParse(req.query);
+
+    if (!validation.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid query parameters",
+        errors: validation.error.flatten().fieldErrors,
+      });
+    }
+
+    // 2. Call service with validated data
+    const result = await getProducts(validation.data);
+
+    // 3. Return response
+    return res.status(200).json({
+      success: true,
+      message: "Products retrieved successfully",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
   }
 };
