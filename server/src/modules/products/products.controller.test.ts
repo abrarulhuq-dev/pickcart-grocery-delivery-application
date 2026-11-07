@@ -4,14 +4,20 @@ import type { Request, Response } from "express";
 const mocks = vi.hoisted(() => ({
   createProduct: vi.fn(),
   mockGetProductBySlug: vi.fn(),
+  getProducts: vi.fn(),
 }));
 
 vi.mock("./products.service.js", () => ({
   createProduct: mocks.createProduct,
   getProductbySlug: mocks.mockGetProductBySlug,
+  getProducts: mocks.getProducts,
 }));
 
-import { createProductController, getProductBySlugController } from "./products.controller.js";
+import {
+  createProductController,
+  getProductBySlugController,
+  getProductsController,
+} from "./products.controller.js";
 
 describe("Product controller", () => {
   beforeEach(() => {
@@ -24,11 +30,6 @@ describe("Product controller", () => {
   });
 
   describe("createProductController", () => {
-     beforeEach(() => {
-      vi.clearAllMocks();
-    });
-
-     describe("Production controller", () => {
     it("creates a product and returns 201", async () => {
       const productInput = {
         name: "Organic Rice",
@@ -140,9 +141,7 @@ describe("Product controller", () => {
       expect(res.status).not.toHaveBeenCalled();
     });
   });
-
   describe("getProductBySlugController", () => {
-   
     it("should return a product successfully", async () => {
       const mockProduct = {
         id: "product-123",
@@ -202,6 +201,119 @@ describe("Product controller", () => {
     });
   });
 
+  describe("getProductsController", () => {
+    it("should return paginated products successfully", async () => {
+      const mockResult = {
+        products: [
+          {
+            id: "product-1",
+            name: "Apple",
+            status: "ACTIVE",
+            images: [],
+          },
+        ],
+        pagination: {
+          total: 25,
+          page: 2,
+          limit: 10,
+          totalPages: 3,
+        },
+      };
+
+      mocks.getProducts.mockResolvedValue(mockResult);
+
+      const req = {
+        query: {
+          page: "2",
+          limit: "10",
+        },
+      } as unknown as Request;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn(),
+      } as unknown as Response;
+
+      const next = vi.fn();
+
+      await getProductsController(req, res, next);
+
+      expect(mocks.getProducts).toHaveBeenCalledWith({
+        page: 2,
+        limit: 10,
+      });
+
+      expect(res.status).toHaveBeenCalledWith(200);
+
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Products retrieved successfully",
+        data: mockResult,
+      });
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should return 400 when query parameters are invalid", async () => {
+      const req = {
+        query: {
+          page: "0",
+          limit: "100",
+        },
+      } as unknown as Request;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn(),
+      } as unknown as Response;
+
+      const next = vi.fn();
+
+      await getProductsController(req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          message: "Invalid query parameters",
+          errors: expect.any(Object),
+        }),
+      );
+
+      expect(mocks.getProducts).not.toHaveBeenCalled();
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should forward service errors to the error handler", async () => {
+  const mockError = new Error("Database connection failed");
+
+  mocks.getProducts.mockRejectedValue(mockError);
+
+  const req = {
+    query: {
+      page: "1",
+      limit: "12",
+    },
+  } as unknown as Request;
+
+  const res = {
+    status: vi.fn().mockReturnThis(),
+    json: vi.fn(),
+  } as unknown as Response;
+
+  const next = vi.fn();
+
+  await getProductsController(req, res, next);
+
+  expect(mocks.getProducts).toHaveBeenCalledWith({
+    page: 1,
+    limit: 12,
   });
- 
+
+  expect(next).toHaveBeenCalledWith(mockError);
+  expect(res.status).not.toHaveBeenCalled();
+  expect(res.json).not.toHaveBeenCalled();
+});
+  });
 });
