@@ -403,7 +403,8 @@ describe("Products integration", () => {
   it("should return paginated active products", async () => {
     const suffix = randomUUID();
 
-    const products = await Promise.all(
+    try {
+      const products = await Promise.all(
       [1, 2, 3].map((number) =>
         prisma.product.create({
           data: {
@@ -462,6 +463,15 @@ describe("Products integration", () => {
     );
 
     expect(firstPageIds).not.toEqual(expect.arrayContaining(secondPageIds));
+    }finally{
+      await prisma.product.deleteMany({
+        where: {
+          sku: {
+            startsWith: `PAGINATION-${suffix}`,
+          },
+        },
+      });
+    }
   });
 
   it("should reject invalid pagination query parameters", async () => {
@@ -625,4 +635,61 @@ describe("Products integration", () => {
       });
     }
   });
+  
+  it("filters active products by price range", async () => {
+  const testId = randomUUID();
+
+  const products = [
+    {
+      name: "Budget Price Test",
+      slug: `budget-price-${testId}`,
+      sku: `BUDGET-${testId}`,
+      price: "40.00",
+    },
+    {
+      name: "Mid Range Price Test",
+      slug: `mid-price-${testId}`,
+      sku: `MID-${testId}`,
+      price: "100.00",
+    },
+    {
+      name: "Premium Price Test",
+      slug: `premium-price-${testId}`,
+      sku: `PREMIUM-${testId}`,
+      price: "600.00",
+    },
+  ];
+
+  try {
+    await prisma.product.createMany({
+      data: products.map((product) => ({
+        ...product,
+        description: "Price filtering integration test",
+        brand: "Price Test Brand",
+        unitValue: "1.000",
+        unit: "PIECE",
+        status: "ACTIVE",
+      })),
+    });
+
+    const response = await request(app)
+      .get("/api/products?minPrice=50&maxPrice=500")
+      .expect(200);
+
+    // expect(response.body.data.products).toHaveLength(1);
+
+    expect(response.body.data.products[0]).toMatchObject({
+      name: "Mid Range Price Test",
+      sku: `MID-${testId}`,
+    });
+  } finally {
+    await prisma.product.deleteMany({
+      where: {
+        sku: {
+          in: products.map((product) => product.sku),
+        },
+      },
+    });
+  }
+});
 });
