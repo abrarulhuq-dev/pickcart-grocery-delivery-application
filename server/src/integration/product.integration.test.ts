@@ -352,6 +352,7 @@ describe("Products integration", () => {
     expect(response.body.data.images[0].position).toBe(0);
     expect(response.body.data.images[1].position).toBe(1);
   });
+
   it("should not expose DRAFT or ARCHIVED products publicly", async () => {
 
 
@@ -400,4 +401,71 @@ describe("Products integration", () => {
     expect(archivedResponse.body.message).toBe("Product not found");
     expect(missingResponse.body.message).toBe("Product not found");
   });
+
+  it("should return paginated active products", async () => {
+  const suffix = randomUUID();
+
+  const products = await Promise.all(
+    [1, 2, 3].map((number) =>
+      prisma.product.create({
+        data: {
+          name: `Pagination Product ${number} ${suffix}`,
+          slug: `pagination-product-${number}-${suffix}`,
+          sku: `PAGINATION-${number}-${suffix}`,
+          description: "Integration test product",
+          brand: "PickCart Test",
+          price: "100.00",
+          unitValue: "1.000",
+          unit: "PIECE",
+          status: "ACTIVE",
+        },
+      }),
+    ),
+  );
+
+  const response = await request(app)
+    .get("/api/products?page=1&limit=2")
+    .expect(200);
+
+  
+  expect(response.body.success).toBe(true);
+
+  expect(response.body.data.products).toHaveLength(2);
+
+  expect(response.body.data.pagination).toEqual(
+    expect.objectContaining({
+      page: 1,
+      limit: 2,
+      total: expect.any(Number),
+      totalPages: expect.any(Number),
+    }),
+  );
+
+  expect(response.body.data.pagination.total).toBeGreaterThanOrEqual(3);
+
+  expect(
+    response.body.data.products.every(
+      (product: { status: string }) => product.status === "ACTIVE",
+    ),
+  ).toBe(true);
+
+  // Verify that the second page also returns products.
+  const secondPage = await request(app)
+    .get("/api/products?page=2&limit=2")
+    .expect(200);
+
+  expect(secondPage.body.data.pagination.page).toBe(2);
+
+  const firstPageIds = response.body.data.products.map(
+    (product: { id: string }) => product.id,
+  );
+
+  const secondPageIds = secondPage.body.data.products.map(
+    (product: { id: string }) => product.id,
+  );
+
+  expect(firstPageIds).not.toEqual(
+    expect.arrayContaining(secondPageIds),
+  );
+});
 });
