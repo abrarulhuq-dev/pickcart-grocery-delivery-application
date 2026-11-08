@@ -269,7 +269,6 @@ describe("Product Service", () => {
       const query = {
         page: 2,
         limit: 10,
-        search: undefined,
       };
 
       const result = await getProducts(query);
@@ -309,7 +308,6 @@ describe("Product Service", () => {
       const result = await getProducts({
         page: 1,
         limit: 12,
-        search: "",
       });
 
       expect(result.pagination.totalPages).toBe(0);
@@ -364,6 +362,29 @@ describe("Product Service", () => {
 
       expect(result.products).toEqual(mockProducts);
       expect(result.pagination.total).toBe(1);
+    });
+
+    it("should filter products by brand", async () => {
+      mocks.mockProductFindMany.mockResolvedValue([]);
+      mocks.count.mockResolvedValue(0);
+
+      await getProducts({
+        page: 1,
+        limit: 12,
+        brand: "Fresh Farm",
+      });
+
+      expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: "ACTIVE",
+            brand: {
+              contains: "Fresh Farm",
+              mode: "insensitive",
+            },
+          },
+        }),
+      );
     });
   });
 });

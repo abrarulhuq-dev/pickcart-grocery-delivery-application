@@ -109,8 +109,8 @@ export const productListQuerySchema = z.object({
     .string()
     .trim()
     .max(100, "Search cannot exceed 100 characters")
-    .optional()
-    .transform((value) => value || undefined),
+    .transform((value) => value || undefined)
+    .optional(),
 
   brand: z
     .string()
