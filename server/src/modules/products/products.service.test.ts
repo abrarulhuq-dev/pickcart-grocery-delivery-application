@@ -269,6 +269,7 @@ describe("Product Service", () => {
       const query = {
         page: 2,
         limit: 10,
+        search: undefined,
       };
 
       const result = await getProducts(query);
@@ -308,10 +309,61 @@ describe("Product Service", () => {
       const result = await getProducts({
         page: 1,
         limit: 12,
+        search: "",
       });
 
       expect(result.pagination.totalPages).toBe(0);
       expect(result.products).toEqual([]);
+    });
+    it("should search products by name or brand", async () => {
+      const mockProducts = [
+        {
+          id: "product-1",
+          name: "Apple",
+          status: "ACTIVE",
+          images: [],
+        },
+      ];
+
+      mocks.mockProductFindMany.mockResolvedValue(mockProducts);
+      mocks.count.mockResolvedValue(1);
+
+      const result = await getProducts({
+        page: 1,
+        limit: 12,
+        search: "apple",
+      });
+
+      const expectedWhere = {
+        status: "ACTIVE",
+        OR: [
+          {
+            name: {
+              contains: "apple",
+              mode: "insensitive",
+            },
+          },
+          {
+            brand: {
+              contains: "apple",
+              mode: "insensitive",
+            },
+          },
+        ],
+      };
+
+      expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expectedWhere,
+        }),
+      );
+
+      expect(mocks.count).toHaveBeenCalledWith({
+        where: expectedWhere,
+      });
+
+      expect(result.products).toEqual(mockProducts);
+      expect(result.pagination.total).toBe(1);
     });
   });
 });

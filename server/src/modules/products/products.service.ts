@@ -61,37 +61,54 @@ export async function createProduct(input: CreateProductInput) {
   }
 }
 
-export async function getProductbySlug (slug: string) {
- const product = await prisma.product.findFirst({
-  where: {
-    slug,
-    status: "ACTIVE", 
-  },
-  include: {
-    images: {
-      orderBy: {
-        position: "asc",
+export async function getProductbySlug(slug: string) {
+  const product = await prisma.product.findFirst({
+    where: {
+      slug,
+      status: "ACTIVE",
+    },
+    include: {
+      images: {
+        orderBy: {
+          position: "asc",
+        },
       },
     },
-  },
- });
+  });
 
   if (!product) {
     throw new AppError("Product not found", 404);
   }
 
   return product;
-
 }
 
 export const getProducts = async (query: ProductListQuery) => {
-  const { page, limit } = query;
+  const { page, limit, search } = query;
 
   const skip = (page - 1) * limit;
+ const where: Prisma.ProductWhereInput = {
+  status: "ACTIVE",
 
-  const where = {
-    status: "ACTIVE" as const,
-  };
+  ...(search
+    ? {
+        OR: [
+          {
+            name: {
+              contains: search,
+              mode: "insensitive",
+            },
+          },
+          {
+            brand: {
+              contains: search,
+              mode: "insensitive",
+            },
+          },
+        ],
+      }
+    : {}),
+};
 
   const [products, total] = await prisma.$transaction([
     prisma.product.findMany({
