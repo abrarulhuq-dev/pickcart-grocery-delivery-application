@@ -104,7 +104,16 @@ export const updateProductSchema = z
     .min(1, "Limit must be at least 1")
     .max(50, "Limit cannot exceed 50")
     .default(12),
+
+    search: z
+    .string()
+    .trim()
+    .max(100, "Search cannot exceed 100 characters")
+    .optional()
+    .transform((value) => value || undefined),
 });
+
+
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
