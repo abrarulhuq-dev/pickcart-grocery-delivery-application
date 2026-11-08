@@ -386,5 +386,65 @@ describe("Product Service", () => {
         }),
       );
     });
+
+    it("should filter organic products", async () => {
+      mocks.mockProductFindMany.mockResolvedValue([]);
+      mocks.count.mockResolvedValue(0);
+
+      await getProducts({
+        page: 1,
+        limit: 12,
+        isOrganic: true,
+      });
+
+      expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: "ACTIVE",
+            isOrganic: true,
+          },
+        }),
+      );
+    });
+
+    it("should filter non-organic products", async () => {
+      mocks.mockProductFindMany.mockResolvedValue([]);
+      mocks.count.mockResolvedValue(0);
+
+      await getProducts({
+        page: 1,
+        limit: 12,
+        isOrganic: false,
+      });
+
+      expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: "ACTIVE",
+            isOrganic: false,
+          },
+        }),
+      );
+    });
+
+    it("should filter products by unit", async () => {
+      mocks.mockProductFindMany.mockResolvedValue([]);
+      mocks.count.mockResolvedValue(0);
+
+      await getProducts({
+        page: 1,
+        limit: 12,
+        unit: "KILOGRAM",
+      });
+
+      expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: "ACTIVE",
+            unit: "KILOGRAM",
+          },
+        }),
+      );
+    });
   });
 });
