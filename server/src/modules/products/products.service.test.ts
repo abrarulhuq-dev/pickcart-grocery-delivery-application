@@ -446,5 +446,69 @@ describe("Product Service", () => {
         }),
       );
     });
+
+    it("filters products by minimum price", async () => {
+  mocks.mockProductFindMany.mockResolvedValue([]);
+  mocks.count.mockResolvedValue(0);
+
+  await getProducts({
+    page: 1,
+    limit: 12,
+    minPrice: 50,
+  });
+
+  expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: {
+        status: "ACTIVE",
+        price: { gte: 50 },
+      },
+    }),
+  );
+});
+
+it("filters products by maximum price", async () => {
+  mocks.mockProductFindMany.mockResolvedValue([]);
+  mocks.count.mockResolvedValue(0);
+
+  await getProducts({
+    page: 1,
+    limit: 12,
+    maxPrice: 500,
+  });
+
+  expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: {
+        status: "ACTIVE",
+        price: { lte: 500 },
+      },
+    }),
+  );
+});
+
+it("filters products by minimum and maximum price", async () => {
+  mocks.mockProductFindMany.mockResolvedValue([]);
+  mocks.count.mockResolvedValue(0);
+
+  await getProducts({
+    page: 1,
+    limit: 12,
+    minPrice: 50,
+    maxPrice: 500,
+  });
+
+  expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: {
+        status: "ACTIVE",
+        price: {
+          gte: 50,
+          lte: 500,
+        },
+      },
+    }),
+  );
+});
   });
 });

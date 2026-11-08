@@ -84,7 +84,8 @@ export async function getProductbySlug(slug: string) {
 }
 
 export const getProducts = async (query: ProductListQuery) => {
- const { page, limit, search, brand, isOrganic, unit } = query;
+  const { page, limit, search, brand, isOrganic, unit, minPrice, maxPrice } =
+    query;
 
   const skip = (page - 1) * limit;
   const where: Prisma.ProductWhereInput = {
@@ -121,6 +122,15 @@ export const getProducts = async (query: ProductListQuery) => {
     ...(isOrganic !== undefined ? { isOrganic } : {}),
 
     ...(unit ? { unit } : {}),
+
+    ...((minPrice !== undefined || maxPrice !== undefined)
+  ? {
+      price: {
+        ...(minPrice !== undefined ? { gte: minPrice } : {}),
+        ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
+      },
+    }
+  : {}),
   };
 
   const [products, total] = await prisma.$transaction([
