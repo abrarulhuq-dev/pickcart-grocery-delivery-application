@@ -21,10 +21,7 @@ import { verifyGoogleIdToken } from "./google.auth.js";
 import { AppError } from "../../utils/AppError.js";
 
 export class AuthServiceError extends AppError {
-  constructor(
-    message: string,
-    statusCode: number,
-  ) {
+  constructor(message: string, statusCode: number) {
     super(message, statusCode);
     this.name = "AuthServicesError";
   }
@@ -71,45 +68,50 @@ export async function registerUser(
   });
 
   try {
-
     // Create the user and refresh token in a transaction. So, if the user creation fails, the refresh token will not be created or updated and the transaction will be rolled back
-    const result = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          email: input.email,
-          name: input.name,
-          passwordHash,
-        },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          emailVerified: true,
-        },
-      });
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            email: input.email,
+            name: input.name,
+            passwordHash,
+          },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            emailVerified: true,
+          },
+        });
 
-      const refreshToken = createRefreshToken();
+        const refreshToken = createRefreshToken();
 
-      await tx.refreshSession.create({
-        data: {
-          userId: user.id,
-          tokenHash: hashRefreshToken(refreshToken),
-          expiresAt: getRefreshTokenExpiry(),
-          userAgent: metadata.useragent?.slice(0, 500),
-          ipAddress: metadata.ipAddress?.slice(0, 100),
-        },
-      });
+        await tx.refreshSession.create({
+          data: {
+            userId: user.id,
+            tokenHash: hashRefreshToken(refreshToken),
+            expiresAt: getRefreshTokenExpiry(),
+            userAgent: metadata.useragent?.slice(0, 500),
+            ipAddress: metadata.ipAddress?.slice(0, 100),
+          },
+        });
 
-      return {
-        user,
-        refreshToken,
-        accessToken: createAccessToken({
-          _id: user.id,
-          role: user.role,
-        }),
-      };
-    });
+        return {
+          user,
+          refreshToken,
+          accessToken: createAccessToken({
+            _id: user.id,
+            role: user.role,
+          }),
+        };
+      },
+      {
+        maxWait: 10000, // The maximum time in milliseconds to wait for a connection to the database before throwing an error. If the database is under heavy load, this can be increased to avoid unnecessary failures.
+        timeout: 20000, // The maximum time in milliseconds to wait for the transaction to complete before throwing an error. If the transaction is expected to take longer, this can be increased to avoid unnecessary failures.
+      },
+    );
 
     return result;
   } catch (error) {

@@ -472,4 +472,69 @@ describe("Products integration", () => {
     expect(response.body.success).toBe(false);
     expect(response.body.message).toBe("Invalid query parameters");
   });
+
+  it("should search active products by name or brand", async () => {
+  const suffix = randomUUID().slice(0, 8);
+  const searchTerm = `PickCartSearch-${suffix}`;
+
+  const productNameSku = `SEARCH-NAME-${suffix}`;
+  const productBrandSku = `SEARCH-BRAND-${suffix}`;
+
+  try {
+    const [nameProduct, brandProduct] = await Promise.all([
+      prisma.product.create({
+        data: {
+          name: `${searchTerm} Mango`,
+          slug: `search-mango-${suffix}`,
+          sku: productNameSku,
+          description: "Search integration test",
+          brand: "Test Brand",
+          price: "100.00",
+          unitValue: "1.000",
+          unit: "PIECE",
+          status: "ACTIVE",
+        },
+      }),
+
+      prisma.product.create({
+        data: {
+          name: "Fresh Pear",
+          slug: `search-pear-${suffix}`,
+          sku: productBrandSku,
+          description: "Search integration test",
+          brand: `${searchTerm} Farms`,
+          price: "120.00",
+          unitValue: "1.000",
+          unit: "PIECE",
+          status: "ACTIVE",
+        },
+      }),
+    ]);
+
+    const response = await request(app)
+      .get(`/api/products?search=${searchTerm.toLowerCase()}`)
+      .expect(200);
+
+    expect(response.body.success).toBe(true);
+
+    expect(response.body.data.products).toHaveLength(2);
+
+    expect(response.body.data.pagination.total).toBe(2);
+
+    const returnedIds = response.body.data.products.map(
+      (product: { id: string }) => product.id,
+    );
+
+    expect(returnedIds).toContain(nameProduct.id);
+    expect(returnedIds).toContain(brandProduct.id);
+  } finally {
+    await prisma.product.deleteMany({
+      where: {
+        sku: {
+          in: [productNameSku, productBrandSku],
+        },
+      },
+    });
+  }
+});
 });
