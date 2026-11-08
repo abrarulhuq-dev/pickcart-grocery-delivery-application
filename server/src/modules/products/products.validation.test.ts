@@ -46,4 +46,48 @@ describe("productListQuerySchema", () => {
 
     expect(result.success).toBe(false);
   });
+
+  it("should accept a search query", () => {
+  const result = productListQuerySchema.safeParse({
+    search: "Apple",
+  });
+
+  expect(result.success).toBe(true);
+
+  if (result.success) {
+    expect(result.data.search).toBe("Apple");
+  }
+});
+
+it("should trim whitespace from search query", () => {
+  const result = productListQuerySchema.safeParse({
+    search: "  Apple  ",
+  });
+
+  expect(result.success).toBe(true);
+
+  if (result.success) {
+    expect(result.data.search).toBe("Apple");
+  }
+});
+
+it("should convert an empty search query to undefined", () => {
+  const result = productListQuerySchema.safeParse({
+    search: "",
+  });
+
+  expect(result.success).toBe(true);
+
+  if (result.success) {
+    expect(result.data.search).toBeUndefined();
+  }
+});
+
+it("should reject search queries longer than 100 characters", () => {
+  const result = productListQuerySchema.safeParse({
+    search: "a".repeat(101),
+  });
+
+  expect(result.success).toBe(false);
+});
 });
