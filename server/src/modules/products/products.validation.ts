@@ -91,7 +91,7 @@ export const updateProductSchema = z
     message: "At least one field must be provided for update",
   });
 
-  export const productListQuerySchema = z.object({
+export const productListQuerySchema = z.object({
   page: z.coerce
     .number()
     .int("Page must be an integer")
@@ -105,15 +105,29 @@ export const updateProductSchema = z
     .max(50, "Limit cannot exceed 50")
     .default(12),
 
-    search: z
+  search: z
     .string()
     .trim()
     .max(100, "Search cannot exceed 100 characters")
     .optional()
     .transform((value) => value || undefined),
+
+  brand: z
+    .string()
+    .trim()
+    .min(1, "Brand cannot be empty")
+    .max(100, "Brand cannot exceed 100 characters")
+    .optional(),
+
+  isOrganic: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional(),
+
+  unit: z
+    .enum(["GRAM", "KILOGRAM", "MILLILITER", "LITER", "PIECE", "PACK", "DOZEN"])
+    .optional(),
 });
-
-
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;

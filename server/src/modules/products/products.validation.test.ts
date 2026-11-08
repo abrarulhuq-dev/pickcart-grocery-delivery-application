@@ -48,46 +48,86 @@ describe("productListQuerySchema", () => {
   });
 
   it("should accept a search query", () => {
-  const result = productListQuerySchema.safeParse({
-    search: "Apple",
+    const result = productListQuerySchema.safeParse({
+      search: "Apple",
+    });
+
+    expect(result.success).toBe(true);
+
+    if (result.success) {
+      expect(result.data.search).toBe("Apple");
+    }
   });
 
-  expect(result.success).toBe(true);
+  it("should trim whitespace from search query", () => {
+    const result = productListQuerySchema.safeParse({
+      search: "  Apple  ",
+    });
 
-  if (result.success) {
-    expect(result.data.search).toBe("Apple");
-  }
-});
+    expect(result.success).toBe(true);
 
-it("should trim whitespace from search query", () => {
-  const result = productListQuerySchema.safeParse({
-    search: "  Apple  ",
+    if (result.success) {
+      expect(result.data.search).toBe("Apple");
+    }
   });
 
-  expect(result.success).toBe(true);
+  it("should convert an empty search query to undefined", () => {
+    const result = productListQuerySchema.safeParse({
+      search: "",
+    });
 
-  if (result.success) {
-    expect(result.data.search).toBe("Apple");
-  }
-});
+    expect(result.success).toBe(true);
 
-it("should convert an empty search query to undefined", () => {
-  const result = productListQuerySchema.safeParse({
-    search: "",
+    if (result.success) {
+      expect(result.data.search).toBeUndefined();
+    }
   });
 
-  expect(result.success).toBe(true);
+  it("should reject search queries longer than 100 characters", () => {
+    const result = productListQuerySchema.safeParse({
+      search: "a".repeat(101),
+    });
 
-  if (result.success) {
-    expect(result.data.search).toBeUndefined();
-  }
-});
-
-it("should reject search queries longer than 100 characters", () => {
-  const result = productListQuerySchema.safeParse({
-    search: "a".repeat(101),
+    expect(result.success).toBe(false);
   });
 
-  expect(result.success).toBe(false);
-});
+  it("should validate brand filter", () => {
+    const result = productListQuerySchema.safeParse({
+      brand: "Fresh Farm",
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("should convert isOrganic query string to boolean", () => {
+    const result = productListQuerySchema.safeParse({
+      isOrganic: "true",
+    });
+
+    expect(result.success).toBe(true);
+
+    if (result.success) {
+      expect(result.data.isOrganic).toBe(true);
+    }
+  });
+
+  it("should accept false for isOrganic", () => {
+    const result = productListQuerySchema.safeParse({
+      isOrganic: "false",
+    });
+
+    expect(result.success).toBe(true);
+
+    if (result.success) {
+      expect(result.data.isOrganic).toBe(false);
+    }
+  });
+
+  it("should reject invalid product unit", () => {
+    const result = productListQuerySchema.safeParse({
+      unit: "INVALID",
+    });
+
+    expect(result.success).toBe(false);
+  });
 });
