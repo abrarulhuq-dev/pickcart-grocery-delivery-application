@@ -474,67 +474,155 @@ describe("Products integration", () => {
   });
 
   it("should search active products by name or brand", async () => {
-  const suffix = randomUUID().slice(0, 8);
-  const searchTerm = `PickCartSearch-${suffix}`;
+    const suffix = randomUUID().slice(0, 8);
+    const searchTerm = `PickCartSearch-${suffix}`;
 
-  const productNameSku = `SEARCH-NAME-${suffix}`;
-  const productBrandSku = `SEARCH-BRAND-${suffix}`;
+    const productNameSku = `SEARCH-NAME-${suffix}`;
+    const productBrandSku = `SEARCH-BRAND-${suffix}`;
 
-  try {
-    const [nameProduct, brandProduct] = await Promise.all([
-      prisma.product.create({
-        data: {
-          name: `${searchTerm} Mango`,
-          slug: `search-mango-${suffix}`,
-          sku: productNameSku,
-          description: "Search integration test",
-          brand: "Test Brand",
-          price: "100.00",
-          unitValue: "1.000",
-          unit: "PIECE",
-          status: "ACTIVE",
+    try {
+      const [nameProduct, brandProduct] = await Promise.all([
+        prisma.product.create({
+          data: {
+            name: `${searchTerm} Mango`,
+            slug: `search-mango-${suffix}`,
+            sku: productNameSku,
+            description: "Search integration test",
+            brand: "Test Brand",
+            price: "100.00",
+            unitValue: "1.000",
+            unit: "PIECE",
+            status: "ACTIVE",
+          },
+        }),
+
+        prisma.product.create({
+          data: {
+            name: "Fresh Pear",
+            slug: `search-pear-${suffix}`,
+            sku: productBrandSku,
+            description: "Search integration test",
+            brand: `${searchTerm} Farms`,
+            price: "120.00",
+            unitValue: "1.000",
+            unit: "PIECE",
+            status: "ACTIVE",
+          },
+        }),
+      ]);
+
+      const response = await request(app)
+        .get(`/api/products?search=${searchTerm.toLowerCase()}`)
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+
+      expect(response.body.data.products).toHaveLength(2);
+
+      expect(response.body.data.pagination.total).toBe(2);
+
+      const returnedIds = response.body.data.products.map(
+        (product: { id: string }) => product.id,
+      );
+
+      expect(returnedIds).toContain(nameProduct.id);
+      expect(returnedIds).toContain(brandProduct.id);
+    } finally {
+      await prisma.product.deleteMany({
+        where: {
+          sku: {
+            in: [productNameSku, productBrandSku],
+          },
         },
-      }),
+      });
+    }
+  });
 
-      prisma.product.create({
-        data: {
-          name: "Fresh Pear",
-          slug: `search-pear-${suffix}`,
-          sku: productBrandSku,
-          description: "Search integration test",
-          brand: `${searchTerm} Farms`,
-          price: "120.00",
-          unitValue: "1.000",
-          unit: "PIECE",
-          status: "ACTIVE",
+  it("should apply multiple product filters together", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const brand = `FilterBrand-${suffix}`;
+
+    const skus = [
+      `FILTER-ORGANIC-${suffix}`,
+      `FILTER-NONORGANIC-${suffix}`,
+      `FILTER-OTHER-BRAND-${suffix}`,
+    ];
+
+    try {
+      const [matchingProduct, nonOrganicProduct, otherBrandProduct] =
+        await Promise.all([
+          prisma.product.create({
+            data: {
+              name: `Organic Rice ${suffix}`,
+              slug: `organic-rice-${suffix}`,
+              sku: skus[0],
+              description: "Filter integration test",
+              brand,
+              price: "100.00",
+              unitValue: "1.000",
+              unit: "KILOGRAM",
+              isOrganic: true,
+              status: "ACTIVE",
+            },
+          }),
+
+          prisma.product.create({
+            data: {
+              name: `Regular Rice ${suffix}`,
+              slug: `regular-rice-${suffix}`,
+              sku: skus[1],
+              description: "Filter integration test",
+              brand,
+              price: "90.00",
+              unitValue: "1.000",
+              unit: "KILOGRAM",
+              isOrganic: false,
+              status: "ACTIVE",
+            },
+          }),
+
+          prisma.product.create({
+            data: {
+              name: `Organic Wheat ${suffix}`,
+              slug: `organic-wheat-${suffix}`,
+              sku: skus[2],
+              description: "Filter integration test",
+              brand: `OtherBrand-${suffix}`,
+              price: "110.00",
+              unitValue: "1.000",
+              unit: "KILOGRAM",
+              isOrganic: true,
+              status: "ACTIVE",
+            },
+          }),
+        ]);
+
+      const response = await request(app)
+        .get(
+          `/api/products?brand=${encodeURIComponent(brand)}&isOrganic=true&unit=KILOGRAM`,
+        )
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(response.body.data.products).toHaveLength(1);
+      expect(response.body.data.pagination.total).toBe(1);
+
+      expect(response.body.data.products[0].id).toBe(matchingProduct.id);
+
+      const returnedIds = response.body.data.products.map(
+        (product: { id: string }) => product.id,
+      );
+
+      expect(returnedIds).not.toContain(nonOrganicProduct.id);
+      expect(returnedIds).not.toContain(otherBrandProduct.id);
+    } finally {
+      await prisma.product.deleteMany({
+        where: {
+          sku: {
+            in: skus,
+          },
         },
-      }),
-    ]);
-
-    const response = await request(app)
-      .get(`/api/products?search=${searchTerm.toLowerCase()}`)
-      .expect(200);
-
-    expect(response.body.success).toBe(true);
-
-    expect(response.body.data.products).toHaveLength(2);
-
-    expect(response.body.data.pagination.total).toBe(2);
-
-    const returnedIds = response.body.data.products.map(
-      (product: { id: string }) => product.id,
-    );
-
-    expect(returnedIds).toContain(nameProduct.id);
-    expect(returnedIds).toContain(brandProduct.id);
-  } finally {
-    await prisma.product.deleteMany({
-      where: {
-        sku: {
-          in: [productNameSku, productBrandSku],
-        },
-      },
-    });
-  }
-});
+      });
+    }
+  });
 });
