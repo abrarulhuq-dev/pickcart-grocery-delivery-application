@@ -130,4 +130,42 @@ describe("productListQuerySchema", () => {
 
     expect(result.success).toBe(false);
   });
+  it("should accept valid price range", () => {
+  const result = productListQuerySchema.safeParse({
+    minPrice: "50",
+    maxPrice: "500",
+  });
+
+  expect(result.success).toBe(true);
+
+  if (result.success) {
+    expect(result.data.minPrice).toBe(50);
+    expect(result.data.maxPrice).toBe(500);
+  }
+});
+
+it("should accept minimum price without maximum price", () => {
+  const result = productListQuerySchema.safeParse({
+    minPrice: "50",
+  });
+
+  expect(result.success).toBe(true);
+});
+
+it("should reject negative prices", () => {
+  const result = productListQuerySchema.safeParse({
+    minPrice: "-10",
+  });
+
+  expect(result.success).toBe(false);
+});
+
+it("should reject minimum price greater than maximum price", () => {
+  const result = productListQuerySchema.safeParse({
+    minPrice: "500",
+    maxPrice: "100",
+  });
+
+  expect(result.success).toBe(false);
+});
 });

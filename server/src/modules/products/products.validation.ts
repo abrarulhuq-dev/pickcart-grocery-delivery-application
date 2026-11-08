@@ -91,43 +91,77 @@ export const updateProductSchema = z
     message: "At least one field must be provided for update",
   });
 
-export const productListQuerySchema = z.object({
-  page: z.coerce
-    .number()
-    .int("Page must be an integer")
-    .min(1, "Page must be at least 1")
-    .default(1),
+export const productListQuerySchema = z
+  .object({
+    page: z.coerce
+      .number()
+      .int("Page must be an integer")
+      .min(1, "Page must be at least 1")
+      .default(1),
 
-  limit: z.coerce
-    .number()
-    .int("Limit must be an integer")
-    .min(1, "Limit must be at least 1")
-    .max(50, "Limit cannot exceed 50")
-    .default(12),
+    limit: z.coerce
+      .number()
+      .int("Limit must be an integer")
+      .min(1, "Limit must be at least 1")
+      .max(50, "Limit cannot exceed 50")
+      .default(12),
 
-  search: z
-    .string()
-    .trim()
-    .max(100, "Search cannot exceed 100 characters")
-    .transform((value) => value || undefined)
-    .optional(),
+    search: z
+      .string()
+      .trim()
+      .max(100, "Search cannot exceed 100 characters")
+      .transform((value) => value || undefined)
+      .optional(),
 
-  brand: z
-    .string()
-    .trim()
-    .min(1, "Brand cannot be empty")
-    .max(100, "Brand cannot exceed 100 characters")
-    .optional(),
+    brand: z
+      .string()
+      .trim()
+      .min(1, "Brand cannot be empty")
+      .max(100, "Brand cannot exceed 100 characters")
+      .optional(),
 
-  isOrganic: z
-    .enum(["true", "false"])
-    .transform((value) => value === "true")
-    .optional(),
+    isOrganic: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
 
-  unit: z
-    .enum(["GRAM", "KILOGRAM", "MILLILITER", "LITER", "PIECE", "PACK", "DOZEN"])
-    .optional(),
-});
+    unit: z
+      .enum([
+        "GRAM",
+        "KILOGRAM",
+        "MILLILITER",
+        "LITER",
+        "PIECE",
+        "PACK",
+        "DOZEN",
+      ])
+      .optional(),
+
+    minPrice: z.coerce
+      .number()
+      .finite("Minimum price must be a valid number")
+      .min(0, "Minimum price cannot be negative")
+      .optional(),
+
+    maxPrice: z.coerce
+      .number()
+      .finite("Maximum price must be a valid number")
+      .min(0, "Maximum price cannot be negative")
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.minPrice !== undefined &&
+      data.maxPrice !== undefined &&
+      data.minPrice > data.maxPrice
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Minimum price cannot exceed maximum price",
+        path: ["maxPrice"],
+      });
+    }
+  });
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
