@@ -354,8 +354,6 @@ describe("Products integration", () => {
   });
 
   it("should not expose DRAFT or ARCHIVED products publicly", async () => {
-
-
     await prisma.product.createMany({
       data: [
         {
@@ -403,69 +401,75 @@ describe("Products integration", () => {
   });
 
   it("should return paginated active products", async () => {
-  const suffix = randomUUID();
+    const suffix = randomUUID();
 
-  const products = await Promise.all(
-    [1, 2, 3].map((number) =>
-      prisma.product.create({
-        data: {
-          name: `Pagination Product ${number} ${suffix}`,
-          slug: `pagination-product-${number}-${suffix}`,
-          sku: `PAGINATION-${number}-${suffix}`,
-          description: "Integration test product",
-          brand: "PickCart Test",
-          price: "100.00",
-          unitValue: "1.000",
-          unit: "PIECE",
-          status: "ACTIVE",
-        },
+    const products = await Promise.all(
+      [1, 2, 3].map((number) =>
+        prisma.product.create({
+          data: {
+            name: `Pagination Product ${number} ${suffix}`,
+            slug: `pagination-product-${number}-${suffix}`,
+            sku: `PAGINATION-${number}-${suffix}`,
+            description: "Integration test product",
+            brand: "PickCart Test",
+            price: "100.00",
+            unitValue: "1.000",
+            unit: "PIECE",
+            status: "ACTIVE",
+          },
+        }),
+      ),
+    );
+
+    const response = await request(app)
+      .get("/api/products?page=1&limit=2")
+      .expect(200);
+
+    expect(response.body.success).toBe(true);
+
+    expect(response.body.data.products).toHaveLength(2);
+
+    expect(response.body.data.pagination).toEqual(
+      expect.objectContaining({
+        page: 1,
+        limit: 2,
+        total: expect.any(Number),
+        totalPages: expect.any(Number),
       }),
-    ),
-  );
+    );
 
-  const response = await request(app)
-    .get("/api/products?page=1&limit=2")
-    .expect(200);
+    expect(response.body.data.pagination.total).toBeGreaterThanOrEqual(3);
 
-  
-  expect(response.body.success).toBe(true);
+    expect(
+      response.body.data.products.every(
+        (product: { status: string }) => product.status === "ACTIVE",
+      ),
+    ).toBe(true);
 
-  expect(response.body.data.products).toHaveLength(2);
+    // Verify that the second page also returns products.
+    const secondPage = await request(app)
+      .get("/api/products?page=2&limit=2")
+      .expect(200);
 
-  expect(response.body.data.pagination).toEqual(
-    expect.objectContaining({
-      page: 1,
-      limit: 2,
-      total: expect.any(Number),
-      totalPages: expect.any(Number),
-    }),
-  );
+    expect(secondPage.body.data.pagination.page).toBe(2);
 
-  expect(response.body.data.pagination.total).toBeGreaterThanOrEqual(3);
+    const firstPageIds = response.body.data.products.map(
+      (product: { id: string }) => product.id,
+    );
 
-  expect(
-    response.body.data.products.every(
-      (product: { status: string }) => product.status === "ACTIVE",
-    ),
-  ).toBe(true);
+    const secondPageIds = secondPage.body.data.products.map(
+      (product: { id: string }) => product.id,
+    );
 
-  // Verify that the second page also returns products.
-  const secondPage = await request(app)
-    .get("/api/products?page=2&limit=2")
-    .expect(200);
+    expect(firstPageIds).not.toEqual(expect.arrayContaining(secondPageIds));
+  });
 
-  expect(secondPage.body.data.pagination.page).toBe(2);
+  it("should reject invalid pagination query parameters", async () => {
+    const response = await request(app)
+      .get("/api/products?page=0&limit=100")
+      .expect(400);
 
-  const firstPageIds = response.body.data.products.map(
-    (product: { id: string }) => product.id,
-  );
-
-  const secondPageIds = secondPage.body.data.products.map(
-    (product: { id: string }) => product.id,
-  );
-
-  expect(firstPageIds).not.toEqual(
-    expect.arrayContaining(secondPageIds),
-  );
-});
+    expect(response.body.success).toBe(false);
+    expect(response.body.message).toBe("Invalid query parameters");
+  });
 });
