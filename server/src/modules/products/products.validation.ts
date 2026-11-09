@@ -148,6 +148,9 @@ export const productListQuerySchema = z
       .finite("Maximum price must be a valid number")
       .min(0, "Maximum price cannot be negative")
       .optional(),
+    sortBy: z
+      .enum(["newest", "price_asc", "price_desc", "rating"])
+      .default("newest"),
   })
   .superRefine((data, ctx) => {
     if (
