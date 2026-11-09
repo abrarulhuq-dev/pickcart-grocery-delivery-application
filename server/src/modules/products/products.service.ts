@@ -10,6 +10,24 @@ export class ProductServiceError extends AppError {
   }
 }
 
+const orderByMap: Record<
+  ProductListQuery["sortBy"],
+  Prisma.ProductOrderByWithRelationInput
+> = {
+  newest: {
+    createdAt: "desc",
+  },
+  price_asc: {
+    price: "asc",
+  },
+  price_desc: {
+    price: "desc",
+  },
+  rating: {
+    averageRating: "desc",
+  },
+};
+
 export async function createProduct(input: CreateProductInput) {
   try {
     const product = await prisma.product.create({
@@ -84,10 +102,20 @@ export async function getProductbySlug(slug: string) {
 }
 
 export const getProducts = async (query: ProductListQuery) => {
-  const { page, limit, search, brand, isOrganic, unit, minPrice, maxPrice } =
-    query;
+  const {
+    page,
+    limit,
+    search,
+    brand,
+    isOrganic,
+    unit,
+    minPrice,
+    maxPrice,
+    sortBy,
+  } = query;
 
   const skip = (page - 1) * limit;
+
   const where: Prisma.ProductWhereInput = {
     status: "ACTIVE",
 
@@ -123,14 +151,14 @@ export const getProducts = async (query: ProductListQuery) => {
 
     ...(unit ? { unit } : {}),
 
-    ...((minPrice !== undefined || maxPrice !== undefined)
-  ? {
-      price: {
-        ...(minPrice !== undefined ? { gte: minPrice } : {}),
-        ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
-      },
-    }
-  : {}),
+    ...(minPrice !== undefined || maxPrice !== undefined
+      ? {
+          price: {
+            ...(minPrice !== undefined ? { gte: minPrice } : {}),
+            ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
+          },
+        }
+      : {}),
   };
 
   const [products, total] = await prisma.$transaction([
@@ -138,9 +166,7 @@ export const getProducts = async (query: ProductListQuery) => {
       where,
       skip,
       take: limit,
-      orderBy: {
-        createdAt: "desc",
-      },
+      orderBy: orderByMap[sortBy],
       include: {
         images: {
           orderBy: {

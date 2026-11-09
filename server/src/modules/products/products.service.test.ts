@@ -21,7 +21,10 @@ vi.mock("../../lib/prisma.js", () => ({
   },
 }));
 
-import type { CreateProductInput } from "./products.validation.js";
+import type {
+  CreateProductInput,
+  ProductListQuery,
+} from "./products.validation.js";
 import {
   createProduct,
   getProductbySlug,
@@ -269,7 +272,8 @@ describe("Product Service", () => {
       const query = {
         page: 2,
         limit: 10,
-      };
+        sortBy: "newest",
+      } satisfies ProductListQuery;
 
       const result = await getProducts(query);
 
@@ -308,6 +312,7 @@ describe("Product Service", () => {
       const result = await getProducts({
         page: 1,
         limit: 12,
+        sortBy: "newest",
       });
 
       expect(result.pagination.totalPages).toBe(0);
@@ -330,6 +335,7 @@ describe("Product Service", () => {
         page: 1,
         limit: 12,
         search: "apple",
+        sortBy: "newest",
       });
 
       const expectedWhere = {
@@ -372,6 +378,7 @@ describe("Product Service", () => {
         page: 1,
         limit: 12,
         brand: "Fresh Farm",
+        sortBy: "newest",
       });
 
       expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
@@ -395,6 +402,7 @@ describe("Product Service", () => {
         page: 1,
         limit: 12,
         isOrganic: true,
+        sortBy: "newest",
       });
 
       expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
@@ -415,6 +423,7 @@ describe("Product Service", () => {
         page: 1,
         limit: 12,
         isOrganic: false,
+        sortBy: "newest",
       });
 
       expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
@@ -435,6 +444,7 @@ describe("Product Service", () => {
         page: 1,
         limit: 12,
         unit: "KILOGRAM",
+        sortBy: "newest",
       });
 
       expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
@@ -448,67 +458,92 @@ describe("Product Service", () => {
     });
 
     it("filters products by minimum price", async () => {
-  mocks.mockProductFindMany.mockResolvedValue([]);
-  mocks.count.mockResolvedValue(0);
+      mocks.mockProductFindMany.mockResolvedValue([]);
+      mocks.count.mockResolvedValue(0);
 
-  await getProducts({
-    page: 1,
-    limit: 12,
-    minPrice: 50,
-  });
+      await getProducts({
+        page: 1,
+        limit: 12,
+        minPrice: 50,
+        sortBy: "newest",
+      });
 
-  expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
-    expect.objectContaining({
-      where: {
-        status: "ACTIVE",
-        price: { gte: 50 },
-      },
-    }),
-  );
-});
+      expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: "ACTIVE",
+            price: { gte: 50 },
+          },
+        }),
+      );
+    });
 
-it("filters products by maximum price", async () => {
-  mocks.mockProductFindMany.mockResolvedValue([]);
-  mocks.count.mockResolvedValue(0);
+    it("filters products by maximum price", async () => {
+      mocks.mockProductFindMany.mockResolvedValue([]);
+      mocks.count.mockResolvedValue(0);
 
-  await getProducts({
-    page: 1,
-    limit: 12,
-    maxPrice: 500,
-  });
+      await getProducts({
+        page: 1,
+        limit: 12,
+        maxPrice: 500,
+        sortBy: "newest",
+      });
 
-  expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
-    expect.objectContaining({
-      where: {
-        status: "ACTIVE",
-        price: { lte: 500 },
-      },
-    }),
-  );
-});
+      expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: "ACTIVE",
+            price: { lte: 500 },
+          },
+        }),
+      );
+    });
 
-it("filters products by minimum and maximum price", async () => {
-  mocks.mockProductFindMany.mockResolvedValue([]);
-  mocks.count.mockResolvedValue(0);
+    it("filters products by minimum and maximum price", async () => {
+      mocks.mockProductFindMany.mockResolvedValue([]);
+      mocks.count.mockResolvedValue(0);
 
-  await getProducts({
-    page: 1,
-    limit: 12,
-    minPrice: 50,
-    maxPrice: 500,
-  });
+      await getProducts({
+        page: 1,
+        limit: 12,
+        minPrice: 50,
+        maxPrice: 500,
+        sortBy: "newest",
+      });
 
-  expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
-    expect.objectContaining({
-      where: {
-        status: "ACTIVE",
-        price: {
-          gte: 50,
-          lte: 500,
-        },
-      },
-    }),
-  );
-});
+      expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: "ACTIVE",
+            price: {
+              gte: 50,
+              lte: 500,
+            },
+          },
+        }),
+      );
+    });
+
+    it.each([
+      ["newest", { createdAt: "desc" }],
+      ["price_asc", { price: "asc" }],
+      ["price_desc", { price: "desc" }],
+      ["rating", { averageRating: "desc" }],
+    ] as const)("sorts products using %s", async (sortBy, expectedOrderBy) => {
+      mocks.mockProductFindMany.mockResolvedValue([]);
+      mocks.count.mockResolvedValue(0);
+
+      await getProducts({
+        page: 1,
+        limit: 12,
+        sortBy,
+      });
+
+      expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: expectedOrderBy,
+        }),
+      );
+    });
   });
 });
