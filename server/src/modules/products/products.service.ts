@@ -166,7 +166,7 @@ export const getProducts = async (query: ProductListQuery) => {
       where,
       skip,
       take: limit,
-      orderBy: orderByMap[sortBy],
+      orderBy: [orderByMap[sortBy], { id: "asc" }],
       include: {
         images: {
           orderBy: {

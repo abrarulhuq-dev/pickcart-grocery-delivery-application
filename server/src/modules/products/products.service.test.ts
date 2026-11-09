@@ -281,7 +281,8 @@ describe("Product Service", () => {
         where: { status: "ACTIVE" },
         skip: 10,
         take: 10,
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+
         include: {
           images: {
             orderBy: { position: "asc" },
@@ -541,7 +542,7 @@ describe("Product Service", () => {
 
       expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          orderBy: expectedOrderBy,
+          orderBy: [expectedOrderBy, { id: "asc" }],
         }),
       );
     });
