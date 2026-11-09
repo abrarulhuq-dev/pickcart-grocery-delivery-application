@@ -405,65 +405,65 @@ describe("Products integration", () => {
 
     try {
       const products = await Promise.all(
-      [1, 2, 3].map((number) =>
-        prisma.product.create({
-          data: {
-            name: `Pagination Product ${number} ${suffix}`,
-            slug: `pagination-product-${number}-${suffix}`,
-            sku: `PAGINATION-${number}-${suffix}`,
-            description: "Integration test product",
-            brand: "PickCart Test",
-            price: "100.00",
-            unitValue: "1.000",
-            unit: "PIECE",
-            status: "ACTIVE",
-          },
+        [1, 2, 3].map((number) =>
+          prisma.product.create({
+            data: {
+              name: `Pagination Product ${number} ${suffix}`,
+              slug: `pagination-product-${number}-${suffix}`,
+              sku: `PAGINATION-${number}-${suffix}`,
+              description: "Integration test product",
+              brand: "PickCart Test",
+              price: "100.00",
+              unitValue: "1.000",
+              unit: "PIECE",
+              status: "ACTIVE",
+            },
+          }),
+        ),
+      );
+
+      const response = await request(app)
+        .get("/api/products?page=1&limit=2")
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+
+      expect(response.body.data.products).toHaveLength(2);
+
+      expect(response.body.data.pagination).toEqual(
+        expect.objectContaining({
+          page: 1,
+          limit: 2,
+          total: expect.any(Number),
+          totalPages: expect.any(Number),
         }),
-      ),
-    );
+      );
 
-    const response = await request(app)
-      .get("/api/products?page=1&limit=2")
-      .expect(200);
+      expect(response.body.data.pagination.total).toBeGreaterThanOrEqual(3);
 
-    expect(response.body.success).toBe(true);
+      expect(
+        response.body.data.products.every(
+          (product: { status: string }) => product.status === "ACTIVE",
+        ),
+      ).toBe(true);
 
-    expect(response.body.data.products).toHaveLength(2);
+      // Verify that the second page also returns products.
+      const secondPage = await request(app)
+        .get("/api/products?page=2&limit=2")
+        .expect(200);
 
-    expect(response.body.data.pagination).toEqual(
-      expect.objectContaining({
-        page: 1,
-        limit: 2,
-        total: expect.any(Number),
-        totalPages: expect.any(Number),
-      }),
-    );
+      expect(secondPage.body.data.pagination.page).toBe(2);
 
-    expect(response.body.data.pagination.total).toBeGreaterThanOrEqual(3);
+      const firstPageIds = response.body.data.products.map(
+        (product: { id: string }) => product.id,
+      );
 
-    expect(
-      response.body.data.products.every(
-        (product: { status: string }) => product.status === "ACTIVE",
-      ),
-    ).toBe(true);
+      const secondPageIds = secondPage.body.data.products.map(
+        (product: { id: string }) => product.id,
+      );
 
-    // Verify that the second page also returns products.
-    const secondPage = await request(app)
-      .get("/api/products?page=2&limit=2")
-      .expect(200);
-
-    expect(secondPage.body.data.pagination.page).toBe(2);
-
-    const firstPageIds = response.body.data.products.map(
-      (product: { id: string }) => product.id,
-    );
-
-    const secondPageIds = secondPage.body.data.products.map(
-      (product: { id: string }) => product.id,
-    );
-
-    expect(firstPageIds).not.toEqual(expect.arrayContaining(secondPageIds));
-    }finally{
+      expect(firstPageIds).not.toEqual(expect.arrayContaining(secondPageIds));
+    } finally {
       await prisma.product.deleteMany({
         where: {
           sku: {
@@ -635,28 +635,169 @@ describe("Products integration", () => {
       });
     }
   });
-  
+
   it("filters active products by price range", async () => {
+    const testId = randomUUID();
+
+    const products = [
+      {
+        name: "Budget Price Test",
+        slug: `budget-price-${testId}`,
+        sku: `BUDGET-${testId}`,
+        price: "40.00",
+      },
+      {
+        name: "Mid Range Price Test",
+        slug: `mid-price-${testId}`,
+        sku: `MID-${testId}`,
+        price: "100.00",
+      },
+      {
+        name: "Premium Price Test",
+        slug: `premium-price-${testId}`,
+        sku: `PREMIUM-${testId}`,
+        price: "600.00",
+      },
+    ];
+
+    try {
+      await prisma.product.createMany({
+        data: products.map((product) => ({
+          ...product,
+          description: "Price filtering integration test",
+          brand: "Price Test Brand",
+          unitValue: "1.000",
+          unit: "PIECE",
+          status: "ACTIVE",
+        })),
+      });
+
+      const response = await request(app)
+        .get("/api/products?minPrice=50&maxPrice=500")
+        .expect(200);
+
+      // expect(response.body.data.products).toHaveLength(1);
+
+      expect(response.body.data.products[0]).toMatchObject({
+        name: "Mid Range Price Test",
+        sku: `MID-${testId}`,
+      });
+    } finally {
+      await prisma.product.deleteMany({
+        where: {
+          sku: {
+            in: products.map((product) => product.sku),
+          },
+        },
+      });
+    }
+  });
+  it("sorts active products by price and rating", async () => {
+    const testId = randomUUID();
+    const brand = `Sort Test ${testId}`;
+
+    const products = [
+      {
+        name: "Sort Product A",
+        slug: `sort-product-a-${testId}`,
+        sku: `SORT-A-${testId}`,
+        price: "100.00",
+        averageRating: "3.0",
+      },
+      {
+        name: "Sort Product B",
+        slug: `sort-product-b-${testId}`,
+        sku: `SORT-B-${testId}`,
+        price: "50.00",
+        averageRating: "4.5",
+      },
+      {
+        name: "Sort Product C",
+        slug: `sort-product-c-${testId}`,
+        sku: `SORT-C-${testId}`,
+        price: "200.00",
+        averageRating: "4.0",
+      },
+    ];
+
+    try {
+      await prisma.product.createMany({
+        data: products.map((product) => ({
+          ...product,
+          description: "Sorting integration test",
+          brand,
+          unitValue: "1.000",
+          unit: "PIECE",
+          status: "ACTIVE",
+        })),
+      });
+
+      const brandQuery = encodeURIComponent(brand);
+
+      // Lowest price first
+      const ascendingResponse = await request(app)
+        .get(`/api/products?brand=${brandQuery}&sortBy=price_asc`)
+        .expect(200);
+
+      expect(
+        ascendingResponse.body.data.products.map(
+          (product: { sku: string }) => product.sku,
+        ),
+      ).toEqual([`SORT-B-${testId}`, `SORT-A-${testId}`, `SORT-C-${testId}`]);
+
+      // Highest price first
+      const descendingResponse = await request(app)
+        .get(`/api/products?brand=${brandQuery}&sortBy=price_desc`)
+        .expect(200);
+
+      expect(
+        descendingResponse.body.data.products.map(
+          (product: { sku: string }) => product.sku,
+        ),
+      ).toEqual([`SORT-C-${testId}`, `SORT-A-${testId}`, `SORT-B-${testId}`]);
+
+      // Highest rating first
+      const ratingResponse = await request(app)
+        .get(`/api/products?brand=${brandQuery}&sortBy=rating`)
+        .expect(200);
+
+      expect(
+        ratingResponse.body.data.products.map(
+          (product: { sku: string }) => product.sku,
+        ),
+      ).toEqual([`SORT-B-${testId}`, `SORT-C-${testId}`, `SORT-A-${testId}`]);
+    } finally {
+      await prisma.product.deleteMany({
+        where: {
+          sku: {
+            in: products.map((product) => product.sku),
+          },
+        },
+      });
+    }
+  });
+  it("applies sorting before pagination", async () => {
   const testId = randomUUID();
+  const brand = `Sort Pagination ${testId}`;
 
   const products = [
     {
-      name: "Budget Price Test",
-      slug: `budget-price-${testId}`,
-      sku: `BUDGET-${testId}`,
-      price: "40.00",
-    },
-    {
-      name: "Mid Range Price Test",
-      slug: `mid-price-${testId}`,
-      sku: `MID-${testId}`,
+      name: "Pagination Product A",
+      slug: `pagination-a-${testId}`,
+      sku: `PAGE-A-${testId}`,
       price: "100.00",
     },
     {
-      name: "Premium Price Test",
-      slug: `premium-price-${testId}`,
-      sku: `PREMIUM-${testId}`,
-      price: "600.00",
+      name: "Pagination Product B",
+      slug: `pagination-b-${testId}`,
+      sku: `PAGE-B-${testId}`,
+      price: "50.00",
+    },
+    {
+      name: "Pagination Product C",
+      slug: `pagination-c-${testId}`,
+      sku: `PAGE-C-${testId}`,
+      price: "200.00",
     },
   ];
 
@@ -664,8 +805,8 @@ describe("Products integration", () => {
     await prisma.product.createMany({
       data: products.map((product) => ({
         ...product,
-        description: "Price filtering integration test",
-        brand: "Price Test Brand",
+        description: "Sorting and pagination integration test",
+        brand,
         unitValue: "1.000",
         unit: "PIECE",
         status: "ACTIVE",
@@ -673,14 +814,23 @@ describe("Products integration", () => {
     });
 
     const response = await request(app)
-      .get("/api/products?minPrice=50&maxPrice=500")
+      .get(
+        `/api/products?brand=${encodeURIComponent(brand)}&sortBy=price_asc&page=2&limit=1`,
+      )
       .expect(200);
 
-    // expect(response.body.data.products).toHaveLength(1);
+    expect(response.body.data.products).toHaveLength(1);
 
     expect(response.body.data.products[0]).toMatchObject({
-      name: "Mid Range Price Test",
-      sku: `MID-${testId}`,
+      sku: `PAGE-A-${testId}`,
+      name: "Pagination Product A",
+    });
+
+    expect(response.body.data.pagination).toMatchObject({
+      page: 2,
+      limit: 1,
+      total: 3,
+      totalPages: 3,
     });
   } finally {
     await prisma.product.deleteMany({
