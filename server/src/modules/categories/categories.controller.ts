@@ -13,11 +13,11 @@ import {
 } from "./categories.validation.js";
 
 // POST /api/categories
-export const createCategoryController : RequestHandler = async (
+export const createCategoryController: RequestHandler = async (
   req,
   res,
   next,
-)  => {
+) => {
   try {
     const validation = createCategorySchema.safeParse(req.body);
 
@@ -43,7 +43,7 @@ export const createCategoryController : RequestHandler = async (
 };
 
 // GET /api/categories
-export const getCategoriesController : RequestHandler = async (
+export const getCategoriesController: RequestHandler = async (
   _req,
   res,
   next,
@@ -62,7 +62,7 @@ export const getCategoriesController : RequestHandler = async (
 };
 
 // PATCH /api/categories/:id
-export const updateCategoryController : RequestHandler = async (
+export const updateCategoryController: RequestHandler = async (
   req,
   res,
   next,
@@ -95,16 +95,15 @@ export const updateCategoryController : RequestHandler = async (
 };
 
 // PATCH /api/categories/:id/archive
-export const archiveCategoryController : RequestHandler = async (
+export const archiveCategoryController: RequestHandler = async (
   req,
   res,
   next,
 ) => {
   try {
-
     const { id } = req.params as { id: string };
 
-    const category = await archiveCategory( id );
+    const category = await archiveCategory(id);
 
     res.status(200).json({
       success: true,
