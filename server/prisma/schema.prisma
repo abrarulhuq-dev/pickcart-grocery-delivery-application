@@ -107,14 +107,17 @@ model Product {
 
   status ProductStatus @default(DRAFT)
 
-  images  ProductImage[]
-  reviews ProductReview[]
+  images     ProductImage[]
+  reviews    ProductReview[]
+  categoryId String?         @db.Uuid
+  category   Category?       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([status, createdAt])
   @@index([name])
+  @@index([categoryId])
   @@map("products")
 }
 
@@ -151,4 +154,21 @@ model ProductReview {
   @@unique([productId, userId])
   @@index([productId, createdAt])
   @@map("product_reviews")
+}
+
+model Category {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String  @unique
+  description String?
+  image       String?
+  isActive    Boolean @default(true)
+
+  products Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
+  @@map("categories")
 }
