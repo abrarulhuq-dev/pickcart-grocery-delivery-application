@@ -115,6 +115,13 @@ export async function getProductbySlug(slug: string) {
           position: "asc",
         },
       },
+      category: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+      },
     },
   });
 
@@ -204,6 +211,13 @@ export const getProducts = async (query: ProductListQuery) => {
             position: "asc",
           },
           take: 1,
+        },
+        category: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
         },
       },
     }),

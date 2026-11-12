@@ -348,6 +348,13 @@ describe("Product Service", () => {
               position: "asc",
             },
           },
+          category: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+            },
+          },
         },
       });
 
@@ -396,6 +403,13 @@ describe("Product Service", () => {
           images: {
             orderBy: { position: "asc" },
             take: 1,
+          },
+          category: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+            },
           },
         },
       });
