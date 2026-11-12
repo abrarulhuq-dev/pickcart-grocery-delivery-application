@@ -371,6 +371,11 @@ describe("Products integration", () => {
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
     expect(response.body.data.slug).toBe(activeProductSlug);
+    expect(response.body.data.category).toEqual({
+      id: categoryId,
+      name: "Integration Test Category",
+      slug: testCategorySlug,
+    });
     expect(response.body.data.status).toBe("ACTIVE");
 
     // Assert: images are included and ordered
@@ -947,6 +952,11 @@ describe("Products integration", () => {
       expect(response.body.data.pagination.total).toBe(1);
 
       expect(response.body.data.products[0].id).toBe(productOne.id);
+      expect(response.body.data.products[0].category).toEqual({
+        id: firstCategory.id,
+        name: firstCategory.name,
+        slug: firstCategory.slug,
+      });
       expect(response.body.data.products[0].id).not.toBe(productTwo.id);
     } finally {
       // Delete products before their categories
