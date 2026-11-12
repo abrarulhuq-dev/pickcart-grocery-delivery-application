@@ -29,8 +29,11 @@ describe("Products integration", () => {
   const draftProductSku = `TEST-${randomUUID()}`;
   const archivedProductSku = `TEST-${randomUUID()}`;
 
+  const testCategorySlug = `integration-category-${randomUUID()}`;
+
   let adminToken: string;
   let customerToken: string;
+  let categoryId: string;
 
   beforeAll(async () => {
     await prisma.$connect();
@@ -82,6 +85,17 @@ describe("Products integration", () => {
       .expect(200);
 
     customerToken = customerLogin.body.data.accessToken;
+
+    const category = await prisma.category.create({
+      data: {
+        name: "Integration Test Category",
+        slug: testCategorySlug,
+        image: "https://example.com/test.jpg",
+        description: "Category used for product integration tests",
+      },
+    });
+
+    categoryId = category.id;
   });
 
   afterAll(async () => {
@@ -93,20 +107,26 @@ describe("Products integration", () => {
       },
     });
 
-    await prisma.product.deleteMany({
-      where: {
-        sku: {
-          in: [
-            productSku,
-            duplicateSku,
-            duplicateSlugSku1,
-            duplicateSlugSku2,
-            invalidProductSku,
-            activeProductSku,
-            draftProductSku,
-            archivedProductSku,
-          ],
+    for (const testsku of [
+      productSku.toUpperCase(),
+      duplicateSku.toUpperCase(),
+      duplicateSlugSku1.toUpperCase(),
+      duplicateSlugSku2,
+      invalidProductSku,
+      activeProductSku,
+      draftProductSku,
+      archivedProductSku,
+    ]) {
+      await prisma.product.deleteMany({
+        where: {
+          sku: testsku,
         },
+      });
+    }
+
+    await prisma.category.deleteMany({
+      where: {
+        slug: testCategorySlug,
       },
     });
 
@@ -157,6 +177,7 @@ describe("Products integration", () => {
       sku: productSku,
       description: "Fresh organic apples for integration testing",
       brand: "PickCart",
+      categoryId,
       price: 120,
       compareAtPrice: 150,
       unitValue: 1,
@@ -207,6 +228,7 @@ describe("Products integration", () => {
       name: "Test Product",
       description: "Testing duplicate SKU",
       brand: "PickCart",
+      categoryId,
       price: 100,
       unitValue: 1,
       unit: "PIECE",
@@ -242,6 +264,7 @@ describe("Products integration", () => {
       name: "Test Product",
       description: "Testing duplicate slug",
       brand: "PickCart",
+      categoryId,
       price: 100,
       unitValue: 1,
       unit: "PIECE",
@@ -271,6 +294,7 @@ describe("Products integration", () => {
       "A product with this SKU or slug already exists.",
     );
   });
+
   it("should reject invalid product data", async () => {
     const response = await request(app)
       .post("/api/products")
@@ -297,6 +321,7 @@ describe("Products integration", () => {
 
     expect(savedProduct).toBeNull();
   });
+
   it("should reject product creation with an invalid access token", async () => {
     const response = await request(app)
       .post("/api/products")
@@ -315,6 +340,7 @@ describe("Products integration", () => {
         sku: activeProductSku,
         description: "An active product for integration testing",
         brand: "PickCart",
+        categoryId,
         price: 120,
         unitValue: 1,
         unit: "KILOGRAM",
@@ -362,6 +388,7 @@ describe("Products integration", () => {
           sku: draftProductSku,
           description: "Draft product",
           brand: "PickCart",
+          categoryId,
           price: 100,
           unitValue: 1,
           unit: "PIECE",
@@ -373,6 +400,7 @@ describe("Products integration", () => {
           sku: archivedProductSku,
           description: "Archived product",
           brand: "PickCart",
+          categoryId,
           price: 100,
           unitValue: 1,
           unit: "PIECE",
@@ -402,6 +430,9 @@ describe("Products integration", () => {
 
   it("should return paginated active products", async () => {
     const suffix = randomUUID();
+    const skus = [1, 2, 3].map(
+      (number) => `pagination-product-${number}-${suffix}`,
+    );
 
     try {
       const products = await Promise.all(
@@ -410,9 +441,10 @@ describe("Products integration", () => {
             data: {
               name: `Pagination Product ${number} ${suffix}`,
               slug: `pagination-product-${number}-${suffix}`,
-              sku: `PAGINATION-${number}-${suffix}`,
+              sku: skus[number - 1],
               description: "Integration test product",
               brand: "PickCart Test",
+              categoryId,
               price: "100.00",
               unitValue: "1.000",
               unit: "PIECE",
@@ -467,7 +499,7 @@ describe("Products integration", () => {
       await prisma.product.deleteMany({
         where: {
           sku: {
-            startsWith: `PAGINATION-${suffix}`,
+            in: skus,
           },
         },
       });
@@ -499,6 +531,7 @@ describe("Products integration", () => {
             sku: productNameSku,
             description: "Search integration test",
             brand: "Test Brand",
+            categoryId,
             price: "100.00",
             unitValue: "1.000",
             unit: "PIECE",
@@ -513,6 +546,7 @@ describe("Products integration", () => {
             sku: productBrandSku,
             description: "Search integration test",
             brand: `${searchTerm} Farms`,
+            categoryId,
             price: "120.00",
             unitValue: "1.000",
             unit: "PIECE",
@@ -568,6 +602,7 @@ describe("Products integration", () => {
               sku: skus[0],
               description: "Filter integration test",
               brand,
+              categoryId,
               price: "100.00",
               unitValue: "1.000",
               unit: "KILOGRAM",
@@ -583,6 +618,7 @@ describe("Products integration", () => {
               sku: skus[1],
               description: "Filter integration test",
               brand,
+              categoryId,
               price: "90.00",
               unitValue: "1.000",
               unit: "KILOGRAM",
@@ -598,6 +634,7 @@ describe("Products integration", () => {
               sku: skus[2],
               description: "Filter integration test",
               brand: `OtherBrand-${suffix}`,
+              categoryId,
               price: "110.00",
               unitValue: "1.000",
               unit: "KILOGRAM",
@@ -692,6 +729,7 @@ describe("Products integration", () => {
       });
     }
   });
+
   it("sorts active products by price and rating", async () => {
     const testId = randomUUID();
     const brand = `Sort Test ${testId}`;
@@ -776,70 +814,157 @@ describe("Products integration", () => {
       });
     }
   });
+
   it("applies sorting before pagination", async () => {
-  const testId = randomUUID();
-  const brand = `Sort Pagination ${testId}`;
+    const testId = randomUUID();
+    const brand = `Sort Pagination ${testId}`;
 
-  const products = [
-    {
-      name: "Pagination Product A",
-      slug: `pagination-a-${testId}`,
-      sku: `PAGE-A-${testId}`,
-      price: "100.00",
-    },
-    {
-      name: "Pagination Product B",
-      slug: `pagination-b-${testId}`,
-      sku: `PAGE-B-${testId}`,
-      price: "50.00",
-    },
-    {
-      name: "Pagination Product C",
-      slug: `pagination-c-${testId}`,
-      sku: `PAGE-C-${testId}`,
-      price: "200.00",
-    },
-  ];
+    const products = [
+      {
+        name: "Pagination Product A",
+        slug: `pagination-a-${testId}`,
+        sku: `PAGE-A-${testId}`,
+        price: "100.00",
+      },
+      {
+        name: "Pagination Product B",
+        slug: `pagination-b-${testId}`,
+        sku: `PAGE-B-${testId}`,
+        price: "50.00",
+      },
+      {
+        name: "Pagination Product C",
+        slug: `pagination-c-${testId}`,
+        sku: `PAGE-C-${testId}`,
+        price: "200.00",
+      },
+    ];
 
-  try {
-    await prisma.product.createMany({
-      data: products.map((product) => ({
-        ...product,
-        description: "Sorting and pagination integration test",
-        brand,
-        unitValue: "1.000",
-        unit: "PIECE",
-        status: "ACTIVE",
-      })),
-    });
+    try {
+      await prisma.product.createMany({
+        data: products.map((product) => ({
+          ...product,
+          description: "Sorting and pagination integration test",
+          brand,
+          categoryId,
+          unitValue: "1.000",
+          unit: "PIECE",
+          status: "ACTIVE",
+        })),
+      });
 
-    const response = await request(app)
-      .get(
-        `/api/products?brand=${encodeURIComponent(brand)}&sortBy=price_asc&page=2&limit=1`,
-      )
-      .expect(200);
+      const response = await request(app)
+        .get(
+          `/api/products?brand=${encodeURIComponent(brand)}&sortBy=price_asc&page=2&limit=1`,
+        )
+        .expect(200);
 
-    expect(response.body.data.products).toHaveLength(1);
+      expect(response.body.data.products).toHaveLength(1);
 
-    expect(response.body.data.products[0]).toMatchObject({
-      sku: `PAGE-A-${testId}`,
-      name: "Pagination Product A",
-    });
+      expect(response.body.data.products[0]).toMatchObject({
+        sku: `PAGE-A-${testId}`,
+        name: "Pagination Product A",
+      });
 
-    expect(response.body.data.pagination).toMatchObject({
-      page: 2,
-      limit: 1,
-      total: 3,
-      totalPages: 3,
-    });
-  } finally {
-    await prisma.product.deleteMany({
-      where: {
-        sku: {
-          in: products.map((product) => product.sku),
+      expect(response.body.data.pagination).toMatchObject({
+        page: 2,
+        limit: 1,
+        total: 3,
+        totalPages: 3,
+      });
+    } finally {
+      await prisma.product.deleteMany({
+        where: {
+          sku: {
+            in: products.map((product) => product.sku),
+          },
         },
+      });
+    }
+  });
+
+  it("should filter active products by category", async () => {
+    const suffix = randomUUID();
+
+    const firstCategory = await prisma.category.create({
+      data: {
+        name: `Category One ${suffix}`,
+        slug: `category-one-${suffix}`,
+        image: "https://example.com/vegetables.jpg",
       },
     });
-  }
-});
+
+    const secondCategory = await prisma.category.create({
+      data: {
+        name: `Category Two ${suffix}`,
+        slug: `category-two-${suffix}`,
+        image: "https://example.com/vegetables.jpg",
+      },
+    });
+
+    const productOneSku = `CATEGORY-ONE-${suffix}`;
+    const productTwoSku = `CATEGORY-TWO-${suffix}`;
+
+    try {
+      const [productOne, productTwo] = await Promise.all([
+        prisma.product.create({
+          data: {
+            name: `Product One ${suffix}`,
+            slug: `product-one-${suffix}`,
+            sku: productOneSku,
+            description: "Product belonging to category one",
+            brand: "PickCart Test",
+            categoryId: firstCategory.id,
+            price: "100.00",
+            unitValue: "1.000",
+            unit: "PIECE",
+            status: "ACTIVE",
+          },
+        }),
+
+        prisma.product.create({
+          data: {
+            name: `Product Two ${suffix}`,
+            slug: `product-two-${suffix}`,
+            sku: productTwoSku,
+            description: "Product belonging to category two",
+            brand: "PickCart Test",
+            categoryId: secondCategory.id,
+            price: "120.00",
+            unitValue: "1.000",
+            unit: "PIECE",
+            status: "ACTIVE",
+          },
+        }),
+      ]);
+
+      const response = await request(app)
+        .get(`/api/products?categoryId=${firstCategory.id}`)
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(response.body.data.products).toHaveLength(1);
+      expect(response.body.data.pagination.total).toBe(1);
+
+      expect(response.body.data.products[0].id).toBe(productOne.id);
+      expect(response.body.data.products[0].id).not.toBe(productTwo.id);
+    } finally {
+      // Delete products before their categories
+      await prisma.product.deleteMany({
+        where: {
+          sku: {
+            in: [productOneSku, productTwoSku],
+          },
+        },
+      });
+
+      await prisma.category.deleteMany({
+        where: {
+          id: {
+            in: [firstCategory.id, secondCategory.id],
+          },
+        },
+      });
+    }
+  });
 });
