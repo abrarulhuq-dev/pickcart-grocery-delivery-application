@@ -6,12 +6,18 @@ const mocks = vi.hoisted(() => ({
   mockProductFindMany: vi.fn(),
   count: vi.fn(),
   mocktransaction: vi.fn(),
+  categoryFindUnique: vi.fn(),
 }));
 
 // mock prisma client to avoid making actual database calls during tests
 vi.mock("../../lib/prisma.js", () => ({
   prisma: {
     $transaction: mocks.mocktransaction,
+
+    category: {
+      findUnique: mocks.categoryFindUnique,
+    },
+
     product: {
       create: mocks.productCreate,
       findFirst: mocks.mockProductFindFirst,
@@ -34,12 +40,19 @@ import { Prisma } from "../../../generated/prisma/client.js";
 import { AppError } from "../../utils/AppError.js";
 
 describe("Product Service", () => {
+  const categoryId = "550e8400-e29b-41d4-a716-446655440000";
+
   beforeEach(() => {
     vi.clearAllMocks();
 
     mocks.mocktransaction.mockImplementation(async (operations) =>
       Promise.all(operations),
     );
+
+    mocks.categoryFindUnique.mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440000",
+      isActive: true,
+    });
   });
 
   describe("createProduct", () => {
@@ -50,6 +63,7 @@ describe("Product Service", () => {
         sku: "RICE-001",
         description: "Premium organic rice",
         brand: "Farm Fresh",
+        categoryId,
         price: 120,
         compareAtPrice: 150,
         unitValue: 1,
@@ -71,6 +85,7 @@ describe("Product Service", () => {
       const createdProduct = {
         id: "product-123",
         ...input,
+
         status: "DRAFT",
         images: input.images,
       };
@@ -88,6 +103,7 @@ describe("Product Service", () => {
           sku: input.sku,
           description: input.description,
           brand: input.brand,
+          categoryId: input.categoryId,
           price: input.price,
           compareAtPrice: input.compareAtPrice,
           unitValue: input.unitValue,
@@ -127,6 +143,7 @@ describe("Product Service", () => {
         sku: "MILK-001",
         description: "Fresh cow milk",
         brand: "Farm Fresh",
+        categoryId,
         price: 60,
         unitValue: 1,
         unit: "LITER",
@@ -176,6 +193,7 @@ describe("Product Service", () => {
         sku: "RICE-001",
         description: "Premium organic rice",
         brand: "Farm Fresh",
+        categoryId,
         price: 120,
         unitValue: 1,
         unit: "KILOGRAM",
@@ -201,6 +219,7 @@ describe("Product Service", () => {
         sku: "RICE-001",
         description: "Premium organic rice",
         brand: "Farm Fresh",
+        categoryId,
         price: 120,
         unitValue: 1,
         unit: "KILOGRAM",
@@ -208,6 +227,96 @@ describe("Product Service", () => {
       } satisfies CreateProductInput;
 
       await expect(createProduct(input)).rejects.toBe(databaseError);
+    });
+
+    it("should throw 404 when category does not exist", async () => {
+      mocks.categoryFindUnique.mockResolvedValue(null);
+
+      const input = {
+        name: "Organic Rice",
+        slug: "organic-rice",
+        sku: "RICE-001",
+        description: "Premium organic rice",
+        brand: "Farm Fresh",
+        categoryId,
+        price: 120,
+        unitValue: 1,
+        unit: "KILOGRAM",
+        isOrganic: true,
+      } satisfies CreateProductInput;
+
+      await expect(createProduct(input)).rejects.toMatchObject({
+        message: "Category not found",
+        statusCode: 404,
+      });
+
+      expect(mocks.productCreate).not.toHaveBeenCalled();
+    });
+
+    it("should throw 400 when category is inactive", async () => {
+      mocks.categoryFindUnique.mockResolvedValue({
+        id: categoryId,
+        isActive: false,
+      });
+
+      const input = {
+        name: "Organic Rice",
+        slug: "organic-rice",
+        sku: "RICE-001",
+        description: "Premium organic rice",
+        brand: "Farm Fresh",
+        categoryId,
+        price: 120,
+        unitValue: 1,
+        unit: "KILOGRAM",
+        isOrganic: true,
+      } satisfies CreateProductInput;
+
+      await expect(createProduct(input)).rejects.toMatchObject({
+        message: "Cannot create a product in an inactive category.",
+        statusCode: 400,
+      });
+
+      expect(mocks.productCreate).not.toHaveBeenCalled();
+    });
+
+    it("should check the category before creating a product", async () => {
+      mocks.productCreate.mockResolvedValue({
+        id: "product-789",
+        name: "Organic Rice",
+        categoryId,
+      });
+
+      const input = {
+        name: "Organic Rice",
+        slug: "organic-rice",
+        sku: "RICE-001",
+        description: "Premium organic rice",
+        brand: "Farm Fresh",
+        categoryId,
+        price: 120,
+        unitValue: 1,
+        unit: "KILOGRAM",
+        isOrganic: true,
+      } satisfies CreateProductInput;
+
+      await createProduct(input);
+
+      expect(mocks.categoryFindUnique).toHaveBeenCalledWith({
+        where: { id: categoryId },
+        select: {
+          id: true,
+          isActive: true,
+        },
+      });
+
+      expect(mocks.productCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            categoryId,
+          }),
+        }),
+      );
     });
   });
 

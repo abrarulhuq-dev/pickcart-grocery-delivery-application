@@ -29,6 +29,29 @@ const orderByMap: Record<
 };
 
 export async function createProduct(input: CreateProductInput) {
+  // 1. Check whether the category exists.
+  const category = await prisma.category.findUnique({
+    where: {
+      id: input.categoryId,
+    },
+    select: {
+      id: true,
+      isActive: true,
+    },
+  });
+
+  // 2. Reject nonexistent categories.
+  if (!category) {
+    throw new ProductServiceError("Category not found", 404);
+  }
+
+  // 3. Reject archived categories.
+  if (!category.isActive) {
+    throw new ProductServiceError(
+      "Cannot create a product in an inactive category.",
+      400,
+    );
+  }
   try {
     const product = await prisma.product.create({
       data: {
@@ -37,6 +60,7 @@ export async function createProduct(input: CreateProductInput) {
         sku: input.sku,
         description: input.description,
         brand: input.brand,
+        categoryId: input.categoryId,
         price: input.price,
         compareAtPrice: input.compareAtPrice,
         unitValue: input.unitValue,
