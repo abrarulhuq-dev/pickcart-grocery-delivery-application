@@ -326,65 +326,280 @@ describe("Product Service", () => {
     });
   });
 
+  describe("updateProduct", () => {
+    it("should update a product successfully without changing its images or category", async () => {
+      const productId = "product-123";
 
-describe("updateProduct", () => {
-  it("should update a product successfully without changing its images or category", async () => {
-    const productId = "product-123";
+      const input = {
+        name: "Updated Organic Rice",
+      } satisfies UpdateProductInput;
 
-    const input = {
-      name: "Updated Organic Rice",
-    } satisfies UpdateProductInput;
-
-    const updatedProduct = {
-      id: productId,
-      name: input.name,
-      categoryId,
-      images: [],
-      category: {
-        id: categoryId,
-        name: "Grains",
-        slug: "grains",
-      },
-    };
-
-    mocks.productUpdate.mockResolvedValue(updatedProduct);
-
-    const result = await updateProduct(productId, input);
-
-    // Check the returned product.
-    expect(result).toEqual(updatedProduct);
-
-    // Check that Prisma receives only the supplied field.
-    expect(mocks.productUpdate).toHaveBeenCalledWith({
-      where: {
+      const updatedProduct = {
         id: productId,
-      },
-      data: {
         name: input.name,
-      },
-      include: {
-        images: {
-          orderBy: {
-            position: "asc",
-          },
-        },
+        categoryId,
+        images: [],
         category: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
+          id: categoryId,
+          name: "Grains",
+          slug: "grains",
+        },
+      };
+
+      mocks.productUpdate.mockResolvedValue(updatedProduct);
+
+      const result = await updateProduct(productId, input);
+
+      // Check the returned product.
+      expect(result).toEqual(updatedProduct);
+
+      // Check that Prisma receives only the supplied field.
+      expect(mocks.productUpdate).toHaveBeenCalledWith({
+        where: {
+          id: productId,
+        },
+        data: {
+          name: input.name,
+        },
+        include: {
+          images: {
+            orderBy: {
+              position: "asc",
+            },
+          },
+          category: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+            },
           },
         },
-      },
+      });
+
+      // No category change was requested.
+      expect(mocks.categoryFindUnique).not.toHaveBeenCalled();
+
+      expect(mocks.productUpdate).toHaveBeenCalledTimes(1);
     });
 
-    // No category change was requested.
-    expect(mocks.categoryFindUnique).not.toHaveBeenCalled();
+    it("should throw 404 when the new category does not exist", async () => {
+      mocks.categoryFindUnique.mockResolvedValue(null);
 
-    expect(mocks.productUpdate).toHaveBeenCalledTimes(1);
+      const input = {
+        categoryId,
+      } satisfies UpdateProductInput;
+
+      await expect(updateProduct("product-123", input)).rejects.toMatchObject({
+        message: "Category not found",
+        statusCode: 404,
+      });
+
+      expect(mocks.productUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should throw 400 when the new category is inactive", async () => {
+      mocks.categoryFindUnique.mockResolvedValue({
+        id: categoryId,
+        isActive: false,
+      });
+
+      const input = {
+        categoryId,
+      } satisfies UpdateProductInput;
+
+      await expect(updateProduct("product-123", input)).rejects.toMatchObject({
+        message: "Cannot assign a product to an inactive category.",
+        statusCode: 400,
+      });
+
+      expect(mocks.productUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should update the product when the new category is active", async () => {
+      mocks.categoryFindUnique.mockResolvedValue({
+        id: categoryId,
+        isActive: true,
+      });
+
+      const input = {
+        categoryId,
+      } satisfies UpdateProductInput;
+
+      const updatedProduct = {
+        id: "product-123",
+        categoryId,
+        images: [],
+      };
+
+      mocks.productUpdate.mockResolvedValue(updatedProduct);
+
+      const result = await updateProduct("product-123", input);
+
+      expect(result).toEqual(updatedProduct);
+
+      expect(mocks.categoryFindUnique).toHaveBeenCalledWith({
+        where: { id: categoryId },
+        select: {
+          id: true,
+          isActive: true,
+        },
+      });
+
+      expect(mocks.productUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "product-123" },
+          data: { categoryId },
+        }),
+      );
+    });
+
+    it("should replace existing images when new images are provided", async () => {
+      const productId = "product-123";
+
+      const input = {
+        images: [
+          {
+            url: "https://example.com/new-rice.jpg",
+            altText: "New rice packet",
+          },
+          {
+            url: "https://example.com/new-rice-grains.jpg",
+            altText: "New rice grains",
+            position: 5,
+          },
+        ],
+      } satisfies UpdateProductInput;
+
+      const updatedProduct = {
+        id: productId,
+        images: input.images,
+      };
+
+      mocks.productUpdate.mockResolvedValue(updatedProduct);
+
+      const result = await updateProduct(productId, input);
+
+      expect(result).toEqual(updatedProduct);
+
+      expect(mocks.productUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: productId },
+          data: {
+            images: {
+              deleteMany: {},
+              create: [
+                {
+                  url: "https://example.com/new-rice.jpg",
+                  altText: "New rice packet",
+                  position: 0,
+                },
+                {
+                  url: "https://example.com/new-rice-grains.jpg",
+                  altText: "New rice grains",
+                  position: 5,
+                },
+              ],
+            },
+          },
+        }),
+      );
+    });
+    it("should remove all existing images when an empty array is provided", async () => {
+      const productId = "product-123";
+
+      const input = {
+        images: [],
+      } satisfies UpdateProductInput;
+
+      const updatedProduct = {
+        id: productId,
+        images: [],
+      };
+
+      mocks.productUpdate.mockResolvedValue(updatedProduct);
+
+      const result = await updateProduct(productId, input);
+
+      expect(result).toEqual(updatedProduct);
+
+      expect(mocks.productUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: productId },
+          data: {
+            images: {
+              deleteMany: {},
+            },
+          },
+        }),
+      );
+    });
+
+    it("should throw 409 when SKU or slug already exists", async () => {
+  const prismaError = new Prisma.PrismaClientKnownRequestError(
+    "Unique constraint failed",
+    {
+      code: "P2002",
+      clientVersion: "test",
+      meta: {
+        target: ["sku"],
+      },
+    },
+  );
+
+  mocks.productUpdate.mockRejectedValue(prismaError);
+
+  const input = {
+    sku: "RICE-002",
+  } satisfies UpdateProductInput;
+
+  await expect(
+    updateProduct("product-123", input),
+  ).rejects.toMatchObject({
+    message: "A product with this SKU or slug already exists.",
+    statusCode: 409,
+  });
+
+  expect(mocks.productUpdate).toHaveBeenCalledTimes(1);
+});
+
+it("should throw 404 when the product does not exist", async () => {
+  const prismaError = new Prisma.PrismaClientKnownRequestError(
+    "Record not found",
+    {
+      code: "P2025",
+      clientVersion: "test",
+    },
+  );
+
+  mocks.productUpdate.mockRejectedValue(prismaError);
+
+  const input = {
+    name: "Updated Rice",
+  } satisfies UpdateProductInput;
+
+  await expect(
+    updateProduct("nonexistent-product", input),
+  ).rejects.toMatchObject({
+    message: "Product not found",
+    statusCode: 404,
   });
 });
 
+it("should rethrow unexpected database errors", async () => {
+  const databaseError = new Error("Database connection failed");
+
+  mocks.productUpdate.mockRejectedValue(databaseError);
+
+  const input = {
+    name: "Updated Rice",
+  } satisfies UpdateProductInput;
+
+  await expect(
+    updateProduct("product-123", input),
+  ).rejects.toBe(databaseError);
+});
+  });
 
   describe("getProductBySlug", () => {
     it("should return an active product with ordered images", async () => {
