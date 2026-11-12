@@ -124,6 +124,11 @@ export const productListQuerySchema = z
       .max(100, "Brand cannot exceed 100 characters")
       .optional(),
 
+    categoryId: z
+      .string()
+      .uuid("Please provide a valid category ID")
+      .optional(),
+
     isOrganic: z
       .enum(["true", "false"])
       .transform((value) => value === "true")

@@ -131,6 +131,7 @@ export const getProducts = async (query: ProductListQuery) => {
     limit,
     search,
     brand,
+    categoryId,
     isOrganic,
     unit,
     minPrice,
@@ -168,6 +169,12 @@ export const getProducts = async (query: ProductListQuery) => {
             contains: brand,
             mode: "insensitive",
           },
+        }
+      : {}),
+
+    ...(categoryId
+      ? {
+          categoryId,
         }
       : {}),
 
