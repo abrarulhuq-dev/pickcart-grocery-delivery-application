@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   count: vi.fn(),
   mocktransaction: vi.fn(),
   categoryFindUnique: vi.fn(),
+  productUpdate: vi.fn(),
 }));
 
 // mock prisma client to avoid making actual database calls during tests
@@ -23,6 +24,7 @@ vi.mock("../../lib/prisma.js", () => ({
       findFirst: mocks.mockProductFindFirst,
       findMany: mocks.mockProductFindMany,
       count: mocks.count,
+      update: mocks.productUpdate,
     },
   },
 }));
@@ -30,11 +32,13 @@ vi.mock("../../lib/prisma.js", () => ({
 import type {
   CreateProductInput,
   ProductListQuery,
+  UpdateProductInput,
 } from "./products.validation.js";
 import {
   createProduct,
   getProductbySlug,
   getProducts,
+  updateProduct,
 } from "./products.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { AppError } from "../../utils/AppError.js";
@@ -53,6 +57,8 @@ describe("Product Service", () => {
       id: "550e8400-e29b-41d4-a716-446655440000",
       isActive: true,
     });
+
+    mocks.productUpdate.mockReset();
   });
 
   describe("createProduct", () => {
@@ -319,6 +325,66 @@ describe("Product Service", () => {
       );
     });
   });
+
+
+describe("updateProduct", () => {
+  it("should update a product successfully without changing its images or category", async () => {
+    const productId = "product-123";
+
+    const input = {
+      name: "Updated Organic Rice",
+    } satisfies UpdateProductInput;
+
+    const updatedProduct = {
+      id: productId,
+      name: input.name,
+      categoryId,
+      images: [],
+      category: {
+        id: categoryId,
+        name: "Grains",
+        slug: "grains",
+      },
+    };
+
+    mocks.productUpdate.mockResolvedValue(updatedProduct);
+
+    const result = await updateProduct(productId, input);
+
+    // Check the returned product.
+    expect(result).toEqual(updatedProduct);
+
+    // Check that Prisma receives only the supplied field.
+    expect(mocks.productUpdate).toHaveBeenCalledWith({
+      where: {
+        id: productId,
+      },
+      data: {
+        name: input.name,
+      },
+      include: {
+        images: {
+          orderBy: {
+            position: "asc",
+          },
+        },
+        category: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
+      },
+    });
+
+    // No category change was requested.
+    expect(mocks.categoryFindUnique).not.toHaveBeenCalled();
+
+    expect(mocks.productUpdate).toHaveBeenCalledTimes(1);
+  });
+});
+
 
   describe("getProductBySlug", () => {
     it("should return an active product with ordered images", async () => {
