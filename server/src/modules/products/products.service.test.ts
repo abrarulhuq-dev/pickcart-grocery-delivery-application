@@ -655,5 +655,37 @@ describe("Product Service", () => {
         }),
       );
     });
+
+    it("should filter products by categoryId", async () => {
+      const categoryId = "550e8400-e29b-41d4-a716-446655440000";
+
+      const query = {
+        page: 1,
+        limit: 20,
+        categoryId,
+        sortBy: "newest",
+      } satisfies ProductListQuery;
+
+      mocks.mockProductFindMany.mockResolvedValue([]);
+      mocks.count.mockResolvedValue(0);
+
+      await getProducts(query);
+
+      expect(mocks.mockProductFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: "ACTIVE",
+            categoryId,
+          }),
+        }),
+      );
+
+      expect(mocks.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          status: "ACTIVE",
+          categoryId,
+        }),
+      });
+    });
   });
 });
