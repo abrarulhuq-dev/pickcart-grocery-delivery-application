@@ -41,6 +41,8 @@ export const createProductSchema = z.object({
   description: z.string().trim().min(1).max(5000),
   brand: z.string().trim().min(1).max(100),
 
+  categoryId: z.string().uuid("Please provide a valid category ID"),
+
   price: z.number().positive(),
   compareAtPrice: z.number().positive().optional(),
 
@@ -74,6 +76,8 @@ export const updateProductSchema = z
 
     description: z.string().trim().min(1).max(5000),
     brand: z.string().trim().min(1).max(100),
+
+    categoryId: z.string().uuid("Please provide a valid category ID"),
 
     price: z.number().positive(),
     compareAtPrice: z.number().positive().nullable(),
