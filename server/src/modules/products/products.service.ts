@@ -1,7 +1,11 @@
 import { Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
-import { CreateProductInput, ProductListQuery } from "./products.validation.js";
+import {
+  CreateProductInput,
+  ProductListQuery,
+  UpdateProductInput,
+} from "./products.validation.js";
 
 export class ProductServiceError extends AppError {
   constructor(message: string, statusCode: number) {
@@ -132,7 +136,7 @@ export async function getProductbySlug(slug: string) {
   return product;
 }
 
-export const getProducts = async (query: ProductListQuery) => {
+export async function getProducts(query: ProductListQuery) {
   const {
     page,
     limit,
@@ -236,4 +240,97 @@ export const getProducts = async (query: ProductListQuery) => {
       totalPages: Math.ceil(total / limit),
     },
   };
-};
+}
+
+export async function updateProduct(id: string, input: UpdateProductInput) {
+  // 1. Validate the category only when categoryId is provided.
+  if (input.categoryId !== undefined) {
+    const category = await prisma.category.findUnique({
+      where: {
+        id: input.categoryId,
+      },
+      select: {
+        id: true,
+        isActive: true,
+      },
+    });
+
+    if (!category) {
+      throw new ProductServiceError("Category not found", 404);
+    }
+
+    if (!category.isActive) {
+      throw new ProductServiceError(
+        "Cannot assign a product to an inactive category.",
+        400,
+      );
+    }
+  }
+
+  // 2. Separate images from the other product fields.
+  const { images, ...productData } = input;
+
+  try {
+    const product = await prisma.product.update({
+      where: {
+        id,
+      },
+      data: {
+        ...productData,
+
+        // 3. Replace images only when the images field is provided.
+        ...(images !== undefined
+          ? {
+              images: {
+                deleteMany: {},
+                ...(images.length > 0
+                  ? {
+                      create: images.map((image, index) => ({
+                        url: image.url,
+                        altText: image.altText,
+                        position: image.position ?? index,
+                      })),
+                    }
+                  : {}),
+              },
+            }
+          : {}),
+      },
+      include: {
+        images: {
+          orderBy: {
+            position: "asc",
+          },
+        },
+        category: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
+      },
+    });
+
+    return product;
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      throw new ProductServiceError(
+        "A product with this SKU or slug already exists.",
+        409,
+      );
+    }
+
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      throw new ProductServiceError("Product not found", 404);
+    }
+
+    throw error;
+  }
+}
