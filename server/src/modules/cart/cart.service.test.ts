@@ -2,6 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   cartFindUnique: vi.fn(),
+
+  transaction: vi.fn(),
+
+  productFindFirst: vi.fn(),
+  cartUpsert: vi.fn(),
+  cartItemUpsert: vi.fn(),
+  transactionCartFindUnique: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -9,19 +16,47 @@ vi.mock("../../lib/prisma.js", () => ({
     cart: {
       findUnique: mocks.cartFindUnique,
     },
+    $transaction: mocks.transaction,
   },
 }));
 
-import { getCart } from "./cart.service.js";
+import { addToCart, CartServiceError, getCart } from "./cart.service.js";
 
 describe("Cart service", () => {
+  const userId = "550e8400-e29b-41d4-a716-446655440000";
+  const productId = "650e8400-e29b-41d4-a716-446655440000";
+
+  const cart = {
+    id: "cart-123",
+    userId,
+  };
+
+  const product = {
+    id: productId,
+    inventory: {
+      quantity: 20,
+      reservedQuantity: 4,
+    },
+  };
+
+  const transactionClient = {
+    product: {
+      findFirst: mocks.productFindFirst,
+    },
+    cart: {
+      upsert: mocks.cartUpsert,
+      findUnique: mocks.transactionCartFindUnique,
+    },
+    cartItem: {
+      upsert: mocks.cartItemUpsert,
+    },
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   describe("getCart", () => {
-    const userId = "550e8400-e29b-41d4-a716-446655440000";
-
     it("should return the customer's cart with items and product details", async () => {
       const mockCart = {
         id: "cart-123",
@@ -30,10 +65,10 @@ describe("Cart service", () => {
           {
             id: "item-123",
             cartId: "cart-123",
-            productId: "product-123",
+            productId,
             quantity: 2,
             product: {
-              id: "product-123",
+              id: productId,
               name: "Organic Milk",
               slug: "organic-milk",
               sku: "MILK-001",
@@ -51,14 +86,10 @@ describe("Cart service", () => {
       expect(result).toEqual(mockCart);
 
       expect(mocks.cartFindUnique).toHaveBeenCalledWith({
-        where: {
-          userId,
-        },
+        where: { userId },
         include: {
           items: {
-            orderBy: {
-              createdAt: "asc",
-            },
+            orderBy: { createdAt: "asc" },
             include: {
               product: {
                 select: {
@@ -82,21 +113,203 @@ describe("Cart service", () => {
       const result = await getCart(userId);
 
       expect(result).toBeNull();
+    });
 
-      expect(mocks.cartFindUnique).toHaveBeenCalledWith(
+    it("should propagate database errors", async () => {
+      mocks.cartFindUnique.mockRejectedValue(
+        new Error("Database connection failed"),
+      );
+
+      await expect(getCart(userId)).rejects.toThrow(
+        "Database connection failed",
+      );
+    });
+  });
+
+  describe("addToCart", () => {
+    const mockUpdatedCart = {
+      id: cart.id,
+      userId,
+      items: [
+        {
+          id: "item-123",
+          productId,
+          quantity: 2,
+          product: {
+            id: productId,
+            name: "Organic Milk",
+            price: "65.00",
+            status: "ACTIVE",
+          },
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      mocks.transaction.mockImplementation(async (callback) =>
+        callback(transactionClient),
+      );
+
+      mocks.productFindFirst.mockResolvedValue(product);
+      mocks.cartUpsert.mockResolvedValue(cart);
+      mocks.cartItemUpsert.mockResolvedValue({
+        id: "item-123",
+        cartId: cart.id,
+        productId,
+        quantity: 2,
+      });
+      mocks.transactionCartFindUnique.mockResolvedValue(mockUpdatedCart);
+    });
+
+    it("should add a product to a new cart", async () => {
+      const result = await addToCart(userId, productId, 2);
+
+      expect(result).toEqual(mockUpdatedCart);
+
+      expect(mocks.productFindFirst).toHaveBeenCalledWith({
+        where: {
+          id: productId,
+          status: "ACTIVE",
+        },
+        select: {
+          id: true,
+          inventory: {
+            select: {
+              quantity: true,
+              reservedQuantity: true,
+            },
+          },
+        },
+      });
+
+      expect(mocks.cartUpsert).toHaveBeenCalledWith({
+        where: { userId },
+        update: {},
+        create: { userId },
+      });
+
+      expect(mocks.cartItemUpsert).toHaveBeenCalledWith({
+        where: {
+          cartId_productId: {
+            cartId: cart.id,
+            productId,
+          },
+        },
+        update: {
+          quantity: { increment: 2 },
+        },
+        create: {
+          cartId: cart.id,
+          productId,
+          quantity: 2,
+        },
+      });
+
+      expect(mocks.transaction).toHaveBeenCalledOnce();
+    });
+
+    it("should increase the quantity when the product already exists in the cart", async () => {
+      mocks.cartItemUpsert.mockResolvedValue({
+        id: "item-123",
+        cartId: cart.id,
+        productId,
+        quantity: 5,
+      });
+
+      await addToCart(userId, productId, 3);
+
+      expect(mocks.cartItemUpsert).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { userId },
+          update: {
+            quantity: { increment: 3 },
+          },
         }),
       );
     });
 
-    it("should propagate database errors", async () => {
-      const error = new Error("Database connection failed");
+    it("should reject a non-positive or non-integer quantity", async () => {
+      await expect(addToCart(userId, productId, 0)).rejects.toThrow(
+        "Quantity must be a positive integer",
+      );
 
-      mocks.cartFindUnique.mockRejectedValue(error);
+      await expect(addToCart(userId, productId, -2)).rejects.toThrow(
+        "Quantity must be a positive integer",
+      );
 
-      await expect(getCart(userId)).rejects.toThrow(
+      await expect(addToCart(userId, productId, 1.5)).rejects.toThrow(
+        "Quantity must be a positive integer",
+      );
+
+      expect(mocks.transaction).not.toHaveBeenCalled();
+    });
+
+    it("should reject a product that does not exist or is inactive", async () => {
+      mocks.productFindFirst.mockResolvedValue(null);
+
+      await expect(addToCart(userId, productId, 2)).rejects.toMatchObject({
+        message: "Product is not available",
+        statusCode: 404,
+      });
+
+      expect(mocks.cartUpsert).not.toHaveBeenCalled();
+    });
+
+    it("should reject a product with no available inventory", async () => {
+      mocks.productFindFirst.mockResolvedValue({
+        ...product,
+        inventory: {
+          quantity: 10,
+          reservedQuantity: 10,
+        },
+      });
+
+      await expect(addToCart(userId, productId, 1)).rejects.toMatchObject({
+        message: "Product is out of stock",
+        statusCode: 409,
+      });
+
+      expect(mocks.cartUpsert).not.toHaveBeenCalled();
+    });
+
+    it("should reject a quantity greater than available inventory", async () => {
+      mocks.cartItemUpsert.mockResolvedValue({
+        id: "item-123",
+        cartId: cart.id,
+        productId,
+        quantity: 17,
+      });
+
+      await expect(addToCart(userId, productId, 17)).rejects.toMatchObject({
+        message: "Only 16 units are currently available",
+        statusCode: 409,
+      });
+    });
+    it("should translate Prisma transaction conflicts into a 409 error", async () => {
+      mocks.transaction.mockRejectedValue({
+        code: "P2034",
+      });
+
+      await expect(addToCart(userId, productId, 2)).rejects.toMatchObject({
+        message: "Cart was modified concurrently. Please try again",
+        statusCode: 409,
+      });
+    });
+
+    it("should propagate unexpected database errors", async () => {
+      mocks.transaction.mockRejectedValue(
+        new Error("Database connection failed"),
+      );
+
+      await expect(addToCart(userId, productId, 2)).rejects.toThrow(
         "Database connection failed",
+      );
+    });
+
+    it("should preserve CartServiceError instances", async () => {
+      mocks.productFindFirst.mockResolvedValue(null);
+
+      await expect(addToCart(userId, productId, 2)).rejects.toBeInstanceOf(
+        CartServiceError,
       );
     });
   });
