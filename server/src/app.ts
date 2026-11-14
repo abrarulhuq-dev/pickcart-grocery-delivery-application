@@ -11,6 +11,7 @@ import authRoutes from "./modules/auth/auth.routes.js";
 import userRoutes from "./modules/users/users.routes.js";
 import productRoutes from "./modules/products/products.routes.js";
 import categoryRoutes from "./modules/categories/categories.routes.js";
+import inventoryRoutes from "./modules/inventory/inventory.routes.js";
  
 
 const app = express();
@@ -35,6 +36,7 @@ app.use("/api/auth", authRoutes)
 app.use("/api/users", userRoutes)
 app.use("/api/products", productRoutes);
 app.use("/api/categories", categoryRoutes);
+app.use("/api/inventory", inventoryRoutes);
 
 
 // 404 error handler
