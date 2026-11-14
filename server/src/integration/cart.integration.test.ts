@@ -501,8 +501,6 @@ describe("Cart integration", () => {
       .set("Authorization", `Bearer ${customerToken}`)
       .expect(200);
 
-      console.log(response.body)
-
     expect(response.body.success).toBe(true);
     expect(response.body.data.cart).toHaveLength(0);
   });
