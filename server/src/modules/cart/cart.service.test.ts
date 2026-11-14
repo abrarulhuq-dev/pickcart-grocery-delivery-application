@@ -26,6 +26,7 @@ vi.mock("../../lib/prisma.js", () => ({
 import {
   addToCart,
   CartServiceError,
+  clearCart,
   getCart,
   removeCartItem,
   updateCartItemQuantity,
@@ -614,5 +615,78 @@ describe("Cart service", () => {
     });
   });
 
-  
+  describe("clearCart", () => {
+    const mockUpdatedCart = {
+      id: cart.id,
+      userId,
+      items: [
+        {
+          id: "item-123",
+          productId,
+          quantity: 5,
+        },
+      ],
+    };
+
+    it("should remove all cart items and return the empty cart", async () => {
+      const emptyCart = {
+        ...mockUpdatedCart,
+        items: [],
+      };
+
+      mocks.cartItemDeleteMany.mockResolvedValue({ count: 3 });
+      mocks.transactionCartFindUnique.mockResolvedValue(emptyCart);
+
+      const result = await clearCart(userId);
+
+      expect(mocks.cartItemDeleteMany).toHaveBeenCalledWith({
+        where: {
+          cart: {
+            userId,
+          },
+        },
+      });
+
+      expect(mocks.transactionCartFindUnique).toHaveBeenCalledWith({
+        where: { userId },
+        include: expect.any(Object),
+      });
+
+      expect(result).toEqual(emptyCart);
+    });
+
+    it("should succeed when the cart is already empty", async () => {
+      const emptyCart = {
+        ...mockUpdatedCart,
+        items: [],
+      };
+
+      mocks.cartItemDeleteMany.mockResolvedValue({ count: 0 });
+      mocks.transactionCartFindUnique.mockResolvedValue(emptyCart);
+
+      const result = await clearCart(userId);
+
+      expect(result).toEqual(emptyCart);
+    });
+
+    it("should translate transaction conflicts into a 409 error", async () => {
+      mocks.cartItemDeleteMany.mockRejectedValue({
+        code: "P2034",
+      });
+
+      await expect(clearCart(userId)).rejects.toMatchObject({
+        statusCode: 409,
+      });
+    });
+
+    it("should propagate unexpected database errors", async () => {
+      const error = new Error("Database connection failed");
+
+      mocks.cartItemDeleteMany.mockRejectedValue(error);
+
+      await expect(clearCart(userId)).rejects.toThrow(
+        "Database connection failed",
+      );
+    });
+  });
 });
