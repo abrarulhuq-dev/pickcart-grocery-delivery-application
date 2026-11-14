@@ -1,5 +1,5 @@
 import { RequestHandler } from "express";
-import { addToCart, getCart } from "./cart.service.js";
+import { addToCart, getCart, updateCartItemQuantity } from "./cart.service.js";
 
 export const addToCartController: RequestHandler = async (req, res, next) => {
   try {
@@ -38,3 +38,26 @@ export const getCartController: RequestHandler = async (req, res, next) => {
   }
 };
 
+export const updateCartItemQuantityController: RequestHandler = async (req, res, next) => {
+  try {
+    const userId = res.locals.auth.userId;
+    const { productId } = req.params;
+    const { quantity } = req.body;
+
+    const cart = await updateCartItemQuantity(
+      userId,
+      productId as string,
+      quantity,
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Cart item quantity updated successfully",
+      data: {
+        cart,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
