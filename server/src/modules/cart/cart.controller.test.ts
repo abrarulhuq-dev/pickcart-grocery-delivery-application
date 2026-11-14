@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getCart: vi.fn(),
+  addToCart: vi.fn(),
 }));
 
 vi.mock("./cart.service.js", () => ({
   getCart: mocks.getCart,
+  addToCart: mocks.addToCart,
 }));
 
-import { getCartController } from "./cart.controller.js";
+import { addToCartController, getCartController } from "./cart.controller.js";
 
 const userId = "550e8400-e29b-41d4-a716-446655440000";
 
@@ -101,4 +103,77 @@ describe("Cart controller", () => {
       expect(res.status).not.toHaveBeenCalled();
     });
   });
+
+  describe("addToCartController", () => {
+  it("should add a product to the cart and return 200", async () => {
+    const { req, res, next } = createMocks();
+
+    req.body = {
+      productId: "550e8400-e29b-41d4-a716-446655440001",
+      quantity: 2,
+    };
+
+    mocks.addToCart.mockResolvedValue(mockCart);
+
+    await addToCartController(req, res, next);
+
+    expect(mocks.addToCart).toHaveBeenCalledWith(
+      userId,
+      req.body.productId,
+      req.body.quantity,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(200);
+
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      message: "Product added to cart successfully",
+      data: {
+        cart: mockCart,
+      },
+    });
+
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("should forward service errors to the error handler", async () => {
+    const { req, res, next } = createMocks();
+
+    req.body = {
+      productId: "550e8400-e29b-41d4-a716-446655440001",
+      quantity: 2,
+    };
+
+    const error = new Error("Product not found");
+
+    mocks.addToCart.mockRejectedValue(error);
+
+    await addToCartController(req, res, next);
+
+    expect(next).toHaveBeenCalledWith(error);
+    expect(res.status).not.toHaveBeenCalled();
+  });
+
+  it("should use the authenticated user ID instead of a request-supplied user ID", async () => {
+    const { req, res, next } = createMocks();
+
+    req.body = {
+      userId: "another-user-id",
+      productId: "550e8400-e29b-41d4-a716-446655440001",
+      quantity: 1,
+    };
+
+    mocks.addToCart.mockResolvedValue(mockCart);
+
+    await addToCartController(req, res, next);
+
+    expect(mocks.addToCart).toHaveBeenCalledWith(
+      userId,
+      req.body.productId,
+      req.body.quantity,
+    );
+
+    expect(next).not.toHaveBeenCalled();
+  });
+});
 });
