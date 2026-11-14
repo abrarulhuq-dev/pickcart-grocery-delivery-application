@@ -1,16 +1,11 @@
-
-
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 
-
-
-
-export class CartServiceError extends AppError{
-    constructor(message: string, statusCode: number) {
-        super(message, statusCode);
-        this.name = "CartServiceError";
-    }
+export class CartServiceError extends AppError {
+  constructor(message: string, statusCode: number) {
+    super(message, statusCode);
+    this.name = "CartServiceError";
+  }
 }
 
 function isPrismaErrorCode(error: unknown, code: string): boolean {
@@ -22,17 +17,13 @@ function isPrismaErrorCode(error: unknown, code: string): boolean {
   );
 }
 
-
 export async function addToCart(
   userId: string,
   productId: string,
   quantity: number,
 ) {
   if (!Number.isInteger(quantity) || quantity <= 0) {
-    throw new CartServiceError(
-      "Quantity must be a positive integer",
-      400,
-    );
+    throw new CartServiceError("Quantity must be a positive integer", 400);
   }
 
   try {
@@ -56,10 +47,7 @@ export async function addToCart(
         });
 
         if (!product) {
-          throw new CartServiceError(
-            "Product is not available",
-            404,
-          );
+          throw new CartServiceError("Product is not available", 404);
         }
 
         // 2. Calculate currently available stock.
@@ -68,10 +56,7 @@ export async function addToCart(
           (product.inventory?.reservedQuantity ?? 0);
 
         if (availableQuantity <= 0) {
-          throw new CartServiceError(
-            "Product is out of stock",
-            409,
-          );
+          throw new CartServiceError("Product is out of stock", 409);
         }
 
         // 3. Find the customer's cart or create one.
@@ -186,4 +171,117 @@ export async function getCart(userId: string) {
   });
 
   return cart;
+}
+
+export async function updateCartItemQuantity(
+  userId: string,
+  productId: string,
+  quantity: number,
+) {
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    throw new CartServiceError("Quantity must be a positive integer", 400);
+  }
+
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        // 1. Find the item belonging to this customer.
+        const cartItem = await tx.cartItem.findFirst({
+          where: {
+            productId,
+            cart: {
+              userId,
+            },
+          },
+          include: {
+            product: {
+              select: {
+                id: true,
+                status: true,
+                inventory: {
+                  select: {
+                    quantity: true,
+                    reservedQuantity: true,
+                  },
+                },
+              },
+            },
+          },
+        });
+
+        if (!cartItem) {
+          throw new CartServiceError("Product not found in cart", 404);
+        }
+
+        // 2. Ensure the product is still active.
+        if (cartItem.product.status !== "ACTIVE") {
+          throw new CartServiceError("Product is not available", 404);
+        }
+
+        // 3. Calculate available inventory.
+        const availableQuantity =
+          (cartItem.product.inventory?.quantity ?? 0) -
+          (cartItem.product.inventory?.reservedQuantity ?? 0);
+
+        if (quantity > availableQuantity) {
+          throw new CartServiceError(
+            `Only ${availableQuantity} units are currently available`,
+            409,
+          );
+        }
+
+        // 4. Update the item quantity.
+        await tx.cartItem.update({
+          where: {
+            id: cartItem.id,
+          },
+          data: {
+            quantity,
+          },
+        });
+
+        // 5. Return the updated cart.
+        return tx.cart.findUnique({
+          where: {
+            userId,
+          },
+          include: {
+            items: {
+              orderBy: {
+                createdAt: "asc",
+              },
+              include: {
+                product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    sku: true,
+                    price: true,
+                    status: true,
+                  },
+                },
+              },
+            },
+          },
+        });
+      },
+      {
+        isolationLevel: "Serializable",
+      },
+    );
+  } catch (error) {
+    if (error instanceof CartServiceError) {
+      throw error;
+    }
+
+    if (isPrismaErrorCode(error, "P2034")) {
+      throw new CartServiceError(
+        "Cart was modified concurrently. Please try again",
+        409,
+      );
+    }
+
+    throw error;
+  }
 }
