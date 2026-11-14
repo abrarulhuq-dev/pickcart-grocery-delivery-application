@@ -285,3 +285,63 @@ export async function updateCartItemQuantity(
     throw error;
   }
 }
+
+export async function removeCartItem(userId: string, productId: string) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const result = await tx.cartItem.deleteMany({
+        where: {
+          productId,
+          cart: {
+            userId,
+          },
+        },
+      });
+
+      if (result.count === 0) {
+        throw new CartServiceError(
+          "Cart item not found",
+          404,
+        );
+      }
+
+      const cart = await tx.cart.findUnique({
+        where: { userId },
+        include: {
+          items: {
+            orderBy: {
+              createdAt: "asc",
+            },
+            include: {
+              product: {
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                  sku: true,
+                  price: true,
+                  status: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      return cart;
+    });
+  } catch (error) {
+    if (error instanceof CartServiceError) {
+      throw error;
+    }
+
+    if (isPrismaErrorCode(error, "P2034")) {
+      throw new CartServiceError(
+        "Cart was modified concurrently. Please try again.",
+        409,
+      );
+    }
+
+    throw error;
+  }
+}
