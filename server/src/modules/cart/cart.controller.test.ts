@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getCart: vi.fn(),
+}));
+
+vi.mock("./cart.service.js", () => ({
+  getCart: mocks.getCart,
+}));
+
+import { getCartController } from "./cart.controller.js";
+
+const userId = "550e8400-e29b-41d4-a716-446655440000";
+
+const mockCart = {
+  id: "cart-123",
+  userId,
+  items: [
+    {
+      id: "item-123",
+      productId: "550e8400-e29b-41d4-a716-446655440001",
+      quantity: 2,
+    },
+  ],
+};
+
+function createMocks() {
+  const req = {} as any;
+
+  const res = {
+    locals: {
+      auth: { userId },
+    },
+    status: vi.fn().mockReturnThis(),
+    json: vi.fn().mockReturnThis(),
+  } as any;
+
+  const next = vi.fn();
+
+  return { req, res, next };
+}
+
+describe("Cart controller", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe("getCartController", () => {
+    it("should return the customer's cart with status 200", async () => {
+      const { req, res, next } = createMocks();
+
+      mocks.getCart.mockResolvedValue(mockCart);
+
+      await getCartController(req, res, next);
+
+      expect(mocks.getCart).toHaveBeenCalledWith(userId);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Cart retrieved successfully",
+        data: {
+          cart: mockCart,
+        },
+      });
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should return an empty cart when no cart exists", async () => {
+      const { req, res, next } = createMocks();
+
+      mocks.getCart.mockResolvedValue(null);
+
+      await getCartController(req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Cart retrieved successfully",
+        data: {
+          cart: { items: [] },
+        },
+      });
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should forward service errors to the error handler", async () => {
+      const { req, res, next } = createMocks();
+
+      const error = new Error("Database connection failed");
+
+      mocks.getCart.mockRejectedValue(error);
+
+      await getCartController(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(error);
+      expect(res.status).not.toHaveBeenCalled();
+    });
+  });
+});
