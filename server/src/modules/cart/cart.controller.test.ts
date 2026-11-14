@@ -4,15 +4,22 @@ const mocks = vi.hoisted(() => ({
   getCart: vi.fn(),
   addToCart: vi.fn(),
   updateCartItemQuantity: vi.fn(),
+  removeCartItem: vi.fn(),
 }));
 
 vi.mock("./cart.service.js", () => ({
   getCart: mocks.getCart,
   addToCart: mocks.addToCart,
   updateCartItemQuantity: mocks.updateCartItemQuantity,
+  removeCartItem: mocks.removeCartItem,
 }));
 
-import { addToCartController, getCartController, updateCartItemQuantityController } from "./cart.controller.js";
+import {
+  addToCartController,
+  getCartController,
+  removeCartItemController,
+  updateCartItemQuantityController,
+} from "./cart.controller.js";
 
 const userId = "550e8400-e29b-41d4-a716-446655440000";
 
@@ -261,5 +268,74 @@ describe("Cart controller", () => {
     });
   });
 
-  
+  describe("removeCartItemController", () => {
+    it("should remove a cart item and return 200", async () => {
+      const { req, res, next } = createMocks();
+
+      req.params = {
+        productId: "550e8400-e29b-41d4-a716-446655440001",
+      };
+
+      mocks.removeCartItem.mockResolvedValue(mockCart);
+
+      await removeCartItemController(req, res, next);
+
+      expect(mocks.removeCartItem).toHaveBeenCalledWith(
+        userId,
+        req.params.productId,
+      );
+
+      expect(res.status).toHaveBeenCalledWith(200);
+
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Cart item removed successfully",
+        data: {
+          cart: mockCart,
+        },
+      });
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should forward service errors to the error handler", async () => {
+      const { req, res, next } = createMocks();
+
+      req.params = {
+        productId: "550e8400-e29b-41d4-a716-446655440001",
+      };
+
+      const error = new Error("Cart item not found");
+
+      mocks.removeCartItem.mockRejectedValue(error);
+
+      await removeCartItemController(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(error);
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it("should use the authenticated user ID", async () => {
+      const { req, res, next } = createMocks();
+
+      req.params = {
+        productId: "550e8400-e29b-41d4-a716-446655440001",
+      };
+
+      req.body = {
+        userId: "another-user-id",
+      };
+
+      mocks.removeCartItem.mockResolvedValue(mockCart);
+
+      await removeCartItemController(req, res, next);
+
+      expect(mocks.removeCartItem).toHaveBeenCalledWith(
+        userId,
+        req.params.productId,
+      );
+
+      expect(next).not.toHaveBeenCalled();
+    });
+  });
 });
