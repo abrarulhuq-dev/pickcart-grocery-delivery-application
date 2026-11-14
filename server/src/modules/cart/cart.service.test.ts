@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   cartUpsert: vi.fn(),
   cartItemUpsert: vi.fn(),
   transactionCartFindUnique: vi.fn(),
+  cartItemFindFirst: vi.fn(),
+  cartItemUpdate: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -20,7 +22,12 @@ vi.mock("../../lib/prisma.js", () => ({
   },
 }));
 
-import { addToCart, CartServiceError, getCart } from "./cart.service.js";
+import {
+  addToCart,
+  CartServiceError,
+  getCart,
+  updateCartItemQuantity,
+} from "./cart.service.js";
 
 describe("Cart service", () => {
   const userId = "550e8400-e29b-41d4-a716-446655440000";
@@ -49,6 +56,8 @@ describe("Cart service", () => {
     },
     cartItem: {
       upsert: mocks.cartItemUpsert,
+      findFirst: mocks.cartItemFindFirst,
+      update: mocks.cartItemUpdate,
     },
   };
 
@@ -311,6 +320,206 @@ describe("Cart service", () => {
       await expect(addToCart(userId, productId, 2)).rejects.toBeInstanceOf(
         CartServiceError,
       );
+    });
+  });
+
+  describe("updateCartItemQuantity", () => {
+    const existingCartItem = {
+      id: "item-123",
+      cartId: cart.id,
+      productId,
+      quantity: 2,
+      product: {
+        id: productId,
+        status: "ACTIVE",
+        inventory: {
+          quantity: 20,
+          reservedQuantity: 4,
+        },
+      },
+    };
+
+    const mockUpdatedCart = {
+      id: cart.id,
+      userId,
+      items: [
+        {
+          id: "item-123",
+          productId,
+          quantity: 5,
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      mocks.transaction.mockImplementation(async (callback) =>
+        callback(transactionClient),
+      );
+
+      mocks.cartItemFindFirst.mockResolvedValue(existingCartItem);
+      mocks.cartItemUpdate.mockResolvedValue({
+        ...existingCartItem,
+        quantity: 5,
+      });
+
+      mocks.transactionCartFindUnique.mockResolvedValue(mockUpdatedCart);
+    });
+
+    it("should update the quantity of an existing cart item", async () => {
+      const result = await updateCartItemQuantity(userId, productId, 5);
+
+      expect(result).toEqual(mockUpdatedCart);
+
+      expect(mocks.cartItemFindFirst).toHaveBeenCalledWith({
+        where: {
+          productId,
+          cart: {
+            userId,
+          },
+        },
+        include: {
+          product: {
+            select: {
+              id: true,
+              status: true,
+              inventory: {
+                select: {
+                  quantity: true,
+                  reservedQuantity: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      expect(mocks.cartItemUpdate).toHaveBeenCalledWith({
+        where: {
+          id: "item-123",
+        },
+        data: {
+          quantity: 5,
+        },
+      });
+    });
+
+    it("should reject invalid quantities", async () => {
+      await expect(
+        updateCartItemQuantity(userId, productId, 0),
+      ).rejects.toMatchObject({
+        message: "Quantity must be a positive integer",
+        statusCode: 400,
+      });
+
+      await expect(
+        updateCartItemQuantity(userId, productId, -2),
+      ).rejects.toMatchObject({
+        message: "Quantity must be a positive integer",
+        statusCode: 400,
+      });
+
+      await expect(
+        updateCartItemQuantity(userId, productId, 1.5),
+      ).rejects.toMatchObject({
+        message: "Quantity must be a positive integer",
+        statusCode: 400,
+      });
+
+      expect(mocks.transaction).not.toHaveBeenCalled();
+    });
+
+    it("should reject a product that does not belong to the customer's cart", async () => {
+      mocks.cartItemFindFirst.mockResolvedValue(null);
+
+      await expect(
+        updateCartItemQuantity(userId, productId, 5),
+      ).rejects.toMatchObject({
+        message: "Product not found in cart",
+        statusCode: 404,
+      });
+
+      expect(mocks.cartItemUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should reject an inactive product", async () => {
+      mocks.cartItemFindFirst.mockResolvedValue({
+        ...existingCartItem,
+        product: {
+          ...existingCartItem.product,
+          status: "ARCHIVED",
+        },
+      });
+
+      await expect(
+        updateCartItemQuantity(userId, productId, 5),
+      ).rejects.toMatchObject({
+        message: "Product is not available",
+        statusCode: 404,
+      });
+
+      expect(mocks.cartItemUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should reject a quantity greater than available inventory", async () => {
+      await expect(
+        updateCartItemQuantity(userId, productId, 17),
+      ).rejects.toMatchObject({
+        message: "Only 16 units are currently available",
+        statusCode: 409,
+      });
+
+      expect(mocks.cartItemUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should reject a product with no available inventory", async () => {
+      mocks.cartItemFindFirst.mockResolvedValue({
+        ...existingCartItem,
+        product: {
+          ...existingCartItem.product,
+          inventory: {
+            quantity: 10,
+            reservedQuantity: 10,
+          },
+        },
+      });
+
+      await expect(
+        updateCartItemQuantity(userId, productId, 1),
+      ).rejects.toMatchObject({
+        message: "Only 0 units are currently available",
+        statusCode: 409,
+      });
+    });
+
+    it("should translate transaction conflicts into a 409 error", async () => {
+      mocks.transaction.mockRejectedValue({
+        code: "P2034",
+      });
+
+      await expect(
+        updateCartItemQuantity(userId, productId, 5),
+      ).rejects.toMatchObject({
+        message: "Cart was modified concurrently. Please try again",
+        statusCode: 409,
+      });
+    });
+
+    it("should propagate unexpected database errors", async () => {
+      mocks.transaction.mockRejectedValue(
+        new Error("Database connection failed"),
+      );
+
+      await expect(
+        updateCartItemQuantity(userId, productId, 5),
+      ).rejects.toThrow("Database connection failed");
+    });
+
+    it("should preserve CartServiceError instances", async () => {
+      mocks.cartItemFindFirst.mockResolvedValue(null);
+
+      await expect(
+        updateCartItemQuantity(userId, productId, 5),
+      ).rejects.toBeInstanceOf(CartServiceError);
     });
   });
 });
