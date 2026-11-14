@@ -144,7 +144,10 @@ describe("Inventory Service", () => {
         id: "movement-123",
       });
 
-      const result = await restockInventory(productId, 5, "New stock received");
+      const result = await restockInventory(productId, {
+        quantity: 5,
+        note: "New stock received",
+      });
 
       expect(result.quantity).toBe(25);
       expect(result.availableQuantity).toBe(21);
@@ -188,7 +191,7 @@ describe("Inventory Service", () => {
       "should reject invalid restock quantity: %s",
       async (quantity) => {
         await expect(
-          restockInventory(productId, quantity),
+          restockInventory(productId, { quantity }),
         ).rejects.toMatchObject({
           message: "Restock quantity must be a positive integer",
           statusCode: 400,
@@ -206,7 +209,9 @@ describe("Inventory Service", () => {
         }),
       );
 
-      await expect(restockInventory(productId, 5)).rejects.toMatchObject({
+      await expect(
+        restockInventory(productId, { quantity: 5 }),
+      ).rejects.toMatchObject({
         message: "Inventory not found",
         statusCode: 404,
       });
@@ -224,7 +229,9 @@ describe("Inventory Service", () => {
 
       mocks.inventoryMovementCreate.mockRejectedValue(movementError);
 
-      await expect(restockInventory(productId, 5)).rejects.toBe(movementError);
+      await expect(restockInventory(productId, { quantity: 5 })).rejects.toBe(
+        movementError,
+      );
 
       expect(mocks.inventoryUpdate).toHaveBeenCalledTimes(1);
       expect(mocks.inventoryMovementCreate).toHaveBeenCalledTimes(1);
@@ -238,7 +245,9 @@ describe("Inventory Service", () => {
         }),
       );
 
-      await expect(restockInventory(productId, 5)).rejects.toMatchObject({
+      await expect(
+        restockInventory(productId, { quantity: 5 }),
+      ).rejects.toMatchObject({
         message: "Inventory not found",
         statusCode: 404,
       });
@@ -256,7 +265,9 @@ describe("Inventory Service", () => {
 
       mocks.inventoryMovementCreate.mockRejectedValue(movementError);
 
-      await expect(restockInventory(productId, 5)).rejects.toBe(movementError);
+      await expect(restockInventory(productId, { quantity: 5 })).rejects.toBe(
+        movementError,
+      );
 
       expect(mocks.inventoryUpdate).toHaveBeenCalledTimes(1);
       expect(mocks.inventoryMovementCreate).toHaveBeenCalledTimes(1);
@@ -276,11 +287,10 @@ describe("Inventory Service", () => {
         id: "movement-456",
       });
 
-      const result = await adjustInventory(
-        productId,
-        18,
-        "Physical stock count",
-      );
+      const result = await adjustInventory(productId, {
+        quantity: 18,
+        note: "Physical stock count",
+      });
 
       expect(result.quantity).toBe(18);
       expect(result.availableQuantity).toBe(14);
@@ -324,7 +334,7 @@ describe("Inventory Service", () => {
       "should reject invalid stock quantity: %s",
       async (quantity) => {
         await expect(
-          adjustInventory(productId, quantity),
+          adjustInventory(productId, { quantity }),
         ).rejects.toMatchObject({
           message: "Stock quantity must be a non-negative integer",
           statusCode: 400,
@@ -337,7 +347,7 @@ describe("Inventory Service", () => {
     it("should reject adjustment below reserved quantity", async () => {
       mocks.inventoryFindUnique.mockResolvedValue(mockInventory);
 
-      await expect(adjustInventory(productId, 3)).rejects.toMatchObject({
+      await expect(adjustInventory(productId, { quantity: 2 })).rejects.toMatchObject({
         message: "Stock quantity cannot be lower than reserved quantity",
         statusCode: 409,
       });
@@ -349,7 +359,7 @@ describe("Inventory Service", () => {
     it("should throw 404 when inventory does not exist", async () => {
       mocks.inventoryFindUnique.mockResolvedValue(null);
 
-      await expect(adjustInventory(productId, 10)).rejects.toMatchObject({
+      await expect(adjustInventory(productId, { quantity: 10 })).rejects.toMatchObject({
         message: "Inventory not found",
         statusCode: 404,
       });
@@ -367,7 +377,7 @@ describe("Inventory Service", () => {
         }),
       );
 
-      await expect(adjustInventory(productId, 18)).rejects.toMatchObject({
+      await expect(adjustInventory(productId, { quantity: 10 })).rejects.toMatchObject({
         message: "Inventory not found",
         statusCode: 404,
       });
@@ -386,7 +396,7 @@ describe("Inventory Service", () => {
         ),
       );
 
-      await expect(adjustInventory(productId, 18)).rejects.toMatchObject({
+      await expect(adjustInventory(productId, { quantity: 10 })).rejects.toMatchObject({
         message: "Inventory changed concurrently. Please retry the adjustment.",
         statusCode: 409,
       });
@@ -398,7 +408,7 @@ describe("Inventory Service", () => {
       mocks.inventoryFindUnique.mockResolvedValue(mockInventory);
       mocks.inventoryUpdate.mockRejectedValue(error);
 
-      await expect(adjustInventory(productId, 18)).rejects.toBe(error);
+      await expect(adjustInventory(productId, { quantity: 10 })).rejects.toBe(error);
     });
   });
 

@@ -1,7 +1,10 @@
 import { Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
-import { AdjustInventoryRequest, RestockInventoryRequest } from "./inventory.validation.js";
+import {
+  AdjustInventoryRequest,
+  RestockInventoryRequest,
+} from "./inventory.validation.js";
 
 export class InventoryServiceError extends AppError {
   constructor(message: string, statusCode: number) {
@@ -65,9 +68,16 @@ export async function getInventoryByProductId(productId: string) {
 // Add new stock to an existing product.
 export async function restockInventory(
   productId: string,
-  input: RestockInventoryRequest
+  input: RestockInventoryRequest,
 ) {
   const { quantity, note } = input;
+
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    throw new InventoryServiceError(
+      "Restock quantity must be a positive integer",
+      400,
+    );
+  }
   try {
     const inventory = await prisma.$transaction(async (tx) => {
       // Increase the physical stock atomically.
@@ -122,9 +132,17 @@ export async function restockInventory(
 // Correct physical stock after a manual stock count.
 export async function adjustInventory(
   productId: string,
-  input: AdjustInventoryRequest
+  input: AdjustInventoryRequest,
 ) {
   const { quantity: newQuantity, note } = input;
+
+   if (!Number.isInteger(newQuantity) || newQuantity < 0) {
+    throw new InventoryServiceError(
+      "Stock quantity must be a non-negative integer",
+      400,
+    );
+  }
+
 
   try {
     const inventory = await prisma.$transaction(
@@ -212,7 +230,13 @@ export async function updateLowStockThreshold(
   productId: string,
   threshold: number,
 ) {
-  
+  if (!Number.isInteger(threshold) || threshold < 0) {
+    throw new InventoryServiceError(
+      "Low-stock threshold must be a non-negative integer",
+      400,
+    );
+  }
+
   try {
     const inventory = await prisma.inventory.update({
       where: {
