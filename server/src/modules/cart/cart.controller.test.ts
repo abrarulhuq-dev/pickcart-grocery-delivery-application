@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   addToCart: vi.fn(),
   updateCartItemQuantity: vi.fn(),
   removeCartItem: vi.fn(),
+  clearCart: vi.fn(),
 }));
 
 vi.mock("./cart.service.js", () => ({
@@ -12,10 +13,12 @@ vi.mock("./cart.service.js", () => ({
   addToCart: mocks.addToCart,
   updateCartItemQuantity: mocks.updateCartItemQuantity,
   removeCartItem: mocks.removeCartItem,
+  clearCart: mocks.clearCart,
 }));
 
 import {
   addToCartController,
+  clearCartController,
   getCartController,
   removeCartItemController,
   updateCartItemQuantityController,
@@ -335,6 +338,66 @@ describe("Cart controller", () => {
         req.params.productId,
       );
 
+      expect(next).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("clearCartController", () => {
+    it("should clear the customer's cart and return 200", async () => {
+      const { req, res, next } = createMocks();
+
+      const emptyCart = {
+        ...mockCart,
+        items: [],
+      };
+
+      mocks.clearCart.mockResolvedValue(emptyCart);
+
+      await clearCartController(req, res, next);
+
+      expect(mocks.clearCart).toHaveBeenCalledWith(userId);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Cart cleared successfully",
+        data: {
+          cart: emptyCart,
+        },
+      });
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should forward service errors to the error handler", async () => {
+      const { req, res, next } = createMocks();
+
+      const error = new Error("Database connection failed");
+
+      mocks.clearCart.mockRejectedValue(error);
+
+      await clearCartController(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(error);
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it("should use the authenticated user ID", async () => {
+      const { req, res, next } = createMocks();
+
+      req.body = {
+        userId: "another-user-id",
+      };
+
+      mocks.clearCart.mockResolvedValue({
+        ...mockCart,
+        items: [],
+      });
+
+      await clearCartController(req, res, next);
+
+      expect(mocks.clearCart).toHaveBeenCalledWith(userId);
       expect(next).not.toHaveBeenCalled();
     });
   });
