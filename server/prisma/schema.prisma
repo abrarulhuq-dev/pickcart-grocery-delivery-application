@@ -60,6 +60,7 @@ model User {
   accounts       OAuthAccount[]
   sessions       RefreshSession[]
   productReviews ProductReview[]
+  cart           Cart?
 
   @@map("users")
 }
@@ -121,6 +122,7 @@ model Product {
   inventory  Inventory?
   categoryId String?         @db.Uuid
   category   Category?       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  cartItems  CartItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -219,3 +221,35 @@ model InventoryMovement {
   @@index([inventoryId, createdAt])
   @@map("inventory_movements")
 }
+
+model Cart {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @unique @db.Uuid
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String @id @default(uuid()) @db.Uuid
+  cartId    String @db.Uuid
+  productId String @db.Uuid
+
+  quantity Int @default(1)
+
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([cartId, productId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
