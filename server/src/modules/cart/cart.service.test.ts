@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   transactionCartFindUnique: vi.fn(),
   cartItemFindFirst: vi.fn(),
   cartItemUpdate: vi.fn(),
+  cartItemDeleteMany: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -26,6 +27,7 @@ import {
   addToCart,
   CartServiceError,
   getCart,
+  removeCartItem,
   updateCartItemQuantity,
 } from "./cart.service.js";
 
@@ -58,6 +60,7 @@ describe("Cart service", () => {
       upsert: mocks.cartItemUpsert,
       findFirst: mocks.cartItemFindFirst,
       update: mocks.cartItemUpdate,
+      deleteMany: mocks.cartItemDeleteMany,
     },
   };
 
@@ -520,6 +523,94 @@ describe("Cart service", () => {
       await expect(
         updateCartItemQuantity(userId, productId, 5),
       ).rejects.toBeInstanceOf(CartServiceError);
+    });
+  });
+
+  describe("removeCartItem", () => {
+    const existingCartItem = {
+      id: "item-123",
+      cartId: cart.id,
+      productId,
+      quantity: 2,
+      product: {
+        id: productId,
+        status: "ACTIVE",
+        inventory: {
+          quantity: 20,
+          reservedQuantity: 4,
+        },
+      },
+    };
+
+    const mockUpdatedCart = {
+      id: cart.id,
+      userId,
+      items: [
+        {
+          id: "item-123",
+          productId,
+          quantity: 5,
+        },
+      ],
+    };
+    it("should remove a cart item and return the updated cart", async () => {
+      mocks.cartItemDeleteMany.mockResolvedValue({ count: 1 });
+      mocks.transactionCartFindUnique.mockResolvedValue(mockUpdatedCart);
+
+      const result = await removeCartItem(userId, productId);
+
+      expect(mocks.cartItemDeleteMany).toHaveBeenCalledWith({
+        where: {
+          productId,
+          cart: { userId },
+        },
+      });
+
+      expect(mocks.transactionCartFindUnique).toHaveBeenCalledWith({
+        where: { userId },
+        include: expect.any(Object),
+      });
+
+      expect(result).toEqual(mockUpdatedCart);
+    });
+
+    it("should reject when the cart item does not belong to the customer", async () => {
+      mocks.cartItemDeleteMany.mockResolvedValue({ count: 0 });
+
+      await expect(removeCartItem(userId, productId)).rejects.toMatchObject({
+        message: "Cart item not found",
+        statusCode: 404,
+      });
+
+      expect(mocks.transactionCartFindUnique).not.toHaveBeenCalled();
+    });
+
+    it("should translate transaction conflicts into a 409 error", async () => {
+      mocks.cartItemDeleteMany.mockRejectedValue({
+        code: "P2034",
+      });
+
+      await expect(removeCartItem(userId, productId)).rejects.toMatchObject({
+        statusCode: 409,
+      });
+    });
+
+    it("should propagate unexpected database errors", async () => {
+      const error = new Error("Database connection failed");
+
+      mocks.cartItemDeleteMany.mockRejectedValue(error);
+
+      await expect(removeCartItem(userId, productId)).rejects.toThrow(
+        "Database connection failed",
+      );
+    });
+
+    it("should preserve CartServiceError instances", async () => {
+      const error = new CartServiceError("Custom error", 422);
+
+      mocks.cartItemDeleteMany.mockRejectedValue(error);
+
+      await expect(removeCartItem(userId, productId)).rejects.toBe(error);
     });
   });
 });
