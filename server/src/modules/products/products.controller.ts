@@ -1,7 +1,13 @@
 import { RequestHandler } from "express";
-import { createProductSchema, productListQuerySchema, updateProductSchema } from "./products.validation.js";
-import { createProduct, getProductbySlug, getProducts, updateProduct } from "./products.service.js";
+
+import {
+  createProduct,
+  getProductbySlug,
+  getProducts,
+  updateProduct,
+} from "./products.service.js";
 import z from "zod";
+import { ProductListQuery } from "./products.validation.js";
 
 export const createProductController: RequestHandler = async (
   req,
@@ -9,21 +15,7 @@ export const createProductController: RequestHandler = async (
   next,
 ) => {
   try {
-    const validation = createProductSchema.safeParse(req.body);
-
-    if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid product data",
-        errors: validation.error.issues.map((issue) => ({
-          field: issue.path.join("."),
-          message: issue.message,
-        })),
-      });
-    }
-
-
-    const product = await createProduct(validation.data);
+    const product = await createProduct(req.body);
 
     return res.status(201).json({
       success: true,
@@ -55,27 +47,10 @@ export const getProductBySlugController: RequestHandler = async (
   }
 };
 
-export const getProductsController : RequestHandler = async (
-  req,
-  res,
-  next,
-) => {
+export const getProductsController: RequestHandler = async (req, res, next) => {
   try {
-    // 1. Validate query parameters
-    const validation = productListQuerySchema.safeParse(req.query);
+    const result = await getProducts(req.query as unknown as ProductListQuery);
 
-    if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid query parameters",
-        errors: validation.error.flatten().fieldErrors,
-      });
-    }
-
-    // 2. Call service with validated data
-    const result = await getProducts(validation.data);
-
-    // 3. Return response
     return res.status(200).json({
       success: true,
       message: "Products retrieved successfully",
@@ -86,44 +61,16 @@ export const getProductsController : RequestHandler = async (
   }
 };
 
-
 export const updateProductController: RequestHandler = async (
   req,
   res,
   next,
 ) => {
   try {
-    // 1. Get the product ID from the URL.
     const { id } = req.params as { id: string };
 
-    // 2. Validate the product ID.
-    const idValidation = z.string().uuid().safeParse(id);
+    const product = await updateProduct(id, req.body);
 
-    if (!idValidation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid product ID",
-      });
-    }
-
-    // 3. Validate the request body.
-    const validation = updateProductSchema.safeParse(req.body);
-
-    if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid product data",
-        errors: validation.error.issues.map((issue) => ({
-          field: issue.path.join("."),
-          message: issue.message,
-        })),
-      });
-    }
-
-    // 4. Update the product.
-    const product = await updateProduct(id, validation.data);
-
-    // 5. Return the updated product.
     return res.status(200).json({
       success: true,
       message: "Product updated successfully",
@@ -133,4 +80,3 @@ export const updateProductController: RequestHandler = async (
     return next(error);
   }
 };
-
