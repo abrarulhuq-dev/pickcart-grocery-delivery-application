@@ -12,6 +12,10 @@ const productUnitSchema = z.enum([
 
 const productStatusSchema = z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]);
 
+export const productParamsSchema = z.object({
+  id: z.string().uuid("Invalid product ID"),
+});
+
 const productImageSchema = z.object({
   url: z.string().url("Please provide a valid image URL"),
   altText: z.string().trim().max(255).optional(),
