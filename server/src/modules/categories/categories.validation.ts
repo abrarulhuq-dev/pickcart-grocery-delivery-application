@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+
+export const categoryParamsSchema = z.object({
+  id: z.string().uuid("Invalid product ID"),
+});
+
 const categorySlugSchema = z
   .string()
   .trim()

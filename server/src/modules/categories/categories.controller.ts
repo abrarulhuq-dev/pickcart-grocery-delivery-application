@@ -19,18 +19,8 @@ export const createCategoryController: RequestHandler = async (
   next,
 ) => {
   try {
-    const validation = createCategorySchema.safeParse(req.body);
-
-    if (!validation.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid category data",
-        errors: validation.error.flatten(),
-      });
-      return;
-    }
-
-    const category = await createCategory(validation.data);
+   
+    const category = await createCategory(req.body);
 
     res.status(201).json({
       success: true,
@@ -68,20 +58,10 @@ export const updateCategoryController: RequestHandler = async (
   next,
 ) => {
   try {
-    const validation = updateCategorySchema.safeParse(req.body);
-
-    if (!validation.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid category data",
-        errors: validation.error.flatten(),
-      });
-      return;
-    }
-
+   
     const category = await updateCategory(
       req.params.id as string,
-      validation.data,
+      req.body,
     );
 
     res.status(200).json({
