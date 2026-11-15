@@ -649,11 +649,9 @@ describe("Products integration", () => {
           }),
         ]);
 
-      const response = await request(app)
-        .get(
-          `/api/products?brand=${encodeURIComponent(brand)}&isOrganic=true&unit=KILOGRAM`,
-        )
-        .expect(200);
+      const response = await request(app).get(
+        `/api/products?brand=${encodeURIComponent(brand)}&isOrganic=true&unit=KILOGRAM`,
+      ).expect(200);
 
       expect(response.body.success).toBe(true);
       expect(response.body.data.products).toHaveLength(1);
@@ -978,210 +976,205 @@ describe("Products integration", () => {
     }
   });
 
+  it("should allow an ADMIN to update a product", async () => {
+    const suffix = randomUUID();
+    const sku = `UPDATE-${suffix}`;
+    const slug = `update-product-${suffix}`;
 
-it("should allow an ADMIN to update a product", async () => {
-  const suffix = randomUUID();
-  const sku = `UPDATE-${suffix}`;
-  const slug = `update-product-${suffix}`;
-
-  try {
-    // Arrange: create a product with two images
-    const product = await prisma.product.create({
-      data: {
-        name: "Original Test Product",
-        slug,
-        sku,
-        description: "Original product description",
-        brand: "PickCart",
-        categoryId,
-        price: 100,
-        unitValue: 1,
-        unit: "PIECE",
-        images: {
-          create: [
-            {
-              url: "https://example.com/original-1.jpg",
-              altText: "Original image one",
-              position: 0,
-            },
-            {
-              url: "https://example.com/original-2.jpg",
-              altText: "Original image two",
-              position: 1,
-            },
-          ],
+    try {
+      // Arrange: create a product with two images
+      const product = await prisma.product.create({
+        data: {
+          name: "Original Test Product",
+          slug,
+          sku,
+          description: "Original product description",
+          brand: "PickCart",
+          categoryId,
+          price: 100,
+          unitValue: 1,
+          unit: "PIECE",
+          images: {
+            create: [
+              {
+                url: "https://example.com/original-1.jpg",
+                altText: "Original image one",
+                position: 0,
+              },
+              {
+                url: "https://example.com/original-2.jpg",
+                altText: "Original image two",
+                position: 1,
+              },
+            ],
+          },
         },
-      },
-    });
+      });
 
-    // Act: update only the product name
+      // Act: update only the product name
+      const response = await request(app)
+        .patch(`/api/products/${product.id}`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({
+          name: "Updated Test Product",
+        })
+        .expect(200);
+
+      // Assert: HTTP response
+      expect(response.body.success).toBe(true);
+      expect(response.body.message).toBe("Product updated successfully");
+      expect(response.body.data.name).toBe("Updated Test Product");
+
+      // Verify actual database persistence
+      const updatedProduct = await prisma.product.findUnique({
+        where: { id: product.id },
+        include: {
+          images: {
+            orderBy: { position: "asc" },
+          },
+        },
+      });
+
+      expect(updatedProduct).not.toBeNull();
+      expect(updatedProduct?.name).toBe("Updated Test Product");
+
+      // Unchanged fields must remain unchanged
+      expect(updatedProduct?.sku).toBe(sku);
+      expect(updatedProduct?.price.toString()).toBe("100");
+      expect(updatedProduct?.images).toHaveLength(2);
+      expect(updatedProduct?.images[0]?.url).toBe(
+        "https://example.com/original-1.jpg",
+      );
+      expect(updatedProduct?.images[1]?.url).toBe(
+        "https://example.com/original-2.jpg",
+      );
+    } finally {
+      // Cleanup
+      await prisma.product.deleteMany({
+        where: { sku },
+      });
+    }
+  });
+
+  it("should reject product updates without an access token", async () => {
     const response = await request(app)
-      .patch(`/api/products/${product.id}`)
+      .patch(`/api/products/${randomUUID()}`)
+      .send({ name: "Updated Product" });
+
+    expect(response.status).toBe(401);
+  });
+
+  it("should reject product updates by a CUSTOMER", async () => {
+    const response = await request(app)
+      .patch(`/api/products/${randomUUID()}`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ name: "Updated Product" });
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe(
+      "You do not have permission to perform this action",
+    );
+  });
+
+  it("should reject an invalid product ID", async () => {
+    const response = await request(app)
+      .patch("/api/products/invalid-id")
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({
-        name: "Updated Test Product",
-      })
-      .expect(200);
+      .send({ name: "Updated Product" });
 
-    // Assert: HTTP response
-    expect(response.body.success).toBe(true);
-    expect(response.body.message).toBe("Product updated successfully");
-    expect(response.body.data.name).toBe("Updated Test Product");
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe("Invalid product ID");
+  });
 
-    // Verify actual database persistence
-    const updatedProduct = await prisma.product.findUnique({
-      where: { id: product.id },
-      include: {
-        images: {
-          orderBy: { position: "asc" },
-        },
-      },
-    });
+  it("should reject invalid product update data", async () => {
+    const response = await request(app)
+      .patch(`/api/products/${randomUUID()}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ price: -100 });
 
-    expect(updatedProduct).not.toBeNull();
-    expect(updatedProduct?.name).toBe("Updated Test Product");
+    expect(response.status).toBe(400);
+    expect(response.body.success).toBe(false);
+    expect(response.body.message).toBe("Invalid product data");
+  });
 
-    // Unchanged fields must remain unchanged
-    expect(updatedProduct?.sku).toBe(sku);
-    expect(updatedProduct?.price.toString()).toBe("100");
-    expect(updatedProduct?.images).toHaveLength(2);
-    expect(updatedProduct?.images[0]?.url).toBe(
-      "https://example.com/original-1.jpg",
+  it("should reject an update when no fields are provided", async () => {
+    const response = await request(app)
+      .patch(`/api/products/${randomUUID()}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({});
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe("Invalid product data");
+  });
+
+  it("should return 404 when updating a nonexistent product", async () => {
+    const response = await request(app)
+      .patch(`/api/products/${randomUUID()}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ name: "Updated Product" });
+
+    expect(response.status).toBe(404);
+    expect(response.body.message).toBe("Product not found");
+  });
+
+  it("should reject product updates without an access token", async () => {
+    const response = await request(app)
+      .patch(`/api/products/${randomUUID()}`)
+      .send({ name: "Updated Product" });
+
+    expect(response.status).toBe(401);
+  });
+
+  it("should reject product updates by a CUSTOMER", async () => {
+    const response = await request(app)
+      .patch(`/api/products/${randomUUID()}`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ name: "Updated Product" });
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe(
+      "You do not have permission to perform this action",
     );
-    expect(updatedProduct?.images[1]?.url).toBe(
-      "https://example.com/original-2.jpg",
-    );
-  } finally {
-    // Cleanup
-    await prisma.product.deleteMany({
-      where: { sku },
-    });
-  }
-});
+  });
 
+  it("should reject an invalid product ID", async () => {
+    const response = await request(app)
+      .patch("/api/products/invalid-id")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ name: "Updated Product" });
 
-it("should reject product updates without an access token", async () => {
-  const response = await request(app)
-    .patch(`/api/products/${randomUUID()}`)
-    .send({ name: "Updated Product" });
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe("Invalid product ID");
+  });
 
-  expect(response.status).toBe(401);
-});
+  it("should reject invalid product update data", async () => {
+    const response = await request(app)
+      .patch(`/api/products/${randomUUID()}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ price: -100 });
 
-it("should reject product updates by a CUSTOMER", async () => {
-  const response = await request(app)
-    .patch(`/api/products/${randomUUID()}`)
-    .set("Authorization", `Bearer ${customerToken}`)
-    .send({ name: "Updated Product" });
+    expect(response.status).toBe(400);
+    expect(response.body.success).toBe(false);
+    expect(response.body.message).toBe("Invalid product data");
+  });
 
-  expect(response.status).toBe(403);
-  expect(response.body.message).toBe(
-    "You do not have permission to perform this action",
-  );
-});
+  it("should reject an update when no fields are provided", async () => {
+    const response = await request(app)
+      .patch(`/api/products/${randomUUID()}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({});
 
-it("should reject an invalid product ID", async () => {
-  const response = await request(app)
-    .patch("/api/products/invalid-id")
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({ name: "Updated Product" });
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe("Invalid product data");
+  });
 
-  expect(response.status).toBe(400);
-  expect(response.body.message).toBe("Invalid product ID");
-});
+  it("should return 404 when updating a nonexistent product", async () => {
+    const response = await request(app)
+      .patch(`/api/products/${randomUUID()}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ name: "Updated Product" });
 
-it("should reject invalid product update data", async () => {
-  const response = await request(app)
-    .patch(`/api/products/${randomUUID()}`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({ price: -100 });
-
-  expect(response.status).toBe(400);
-  expect(response.body.success).toBe(false);
-  expect(response.body.message).toBe("Invalid product data");
-});
-
-it("should reject an update when no fields are provided", async () => {
-  const response = await request(app)
-    .patch(`/api/products/${randomUUID()}`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({});
-
-  expect(response.status).toBe(400);
-  expect(response.body.message).toBe("Invalid product data");
-});
-
-it("should return 404 when updating a nonexistent product", async () => {
-  const response = await request(app)
-    .patch(`/api/products/${randomUUID()}`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({ name: "Updated Product" });
-
-  expect(response.status).toBe(404);
-  expect(response.body.message).toBe("Product not found");
-});
-
-
-it("should reject product updates without an access token", async () => {
-  const response = await request(app)
-    .patch(`/api/products/${randomUUID()}`)
-    .send({ name: "Updated Product" });
-
-  expect(response.status).toBe(401);
-});
-
-it("should reject product updates by a CUSTOMER", async () => {
-  const response = await request(app)
-    .patch(`/api/products/${randomUUID()}`)
-    .set("Authorization", `Bearer ${customerToken}`)
-    .send({ name: "Updated Product" });
-
-  expect(response.status).toBe(403);
-  expect(response.body.message).toBe(
-    "You do not have permission to perform this action",
-  );
-});
-
-it("should reject an invalid product ID", async () => {
-  const response = await request(app)
-    .patch("/api/products/invalid-id")
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({ name: "Updated Product" });
-
-  expect(response.status).toBe(400);
-  expect(response.body.message).toBe("Invalid product ID");
-});
-
-it("should reject invalid product update data", async () => {
-  const response = await request(app)
-    .patch(`/api/products/${randomUUID()}`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({ price: -100 });
-
-  expect(response.status).toBe(400);
-  expect(response.body.success).toBe(false);
-  expect(response.body.message).toBe("Invalid product data");
-});
-
-it("should reject an update when no fields are provided", async () => {
-  const response = await request(app)
-    .patch(`/api/products/${randomUUID()}`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({});
-
-  expect(response.status).toBe(400);
-  expect(response.body.message).toBe("Invalid product data");
-});
-
-it("should return 404 when updating a nonexistent product", async () => {
-  const response = await request(app)
-    .patch(`/api/products/${randomUUID()}`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({ name: "Updated Product" });
-
-  expect(response.status).toBe(404);
-  expect(response.body.message).toBe("Product not found");
-});
-
-
+    expect(response.status).toBe(404);
+    expect(response.body.message).toBe("Product not found");
+  });
 });
