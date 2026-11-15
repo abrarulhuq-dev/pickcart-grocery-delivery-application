@@ -7,6 +7,8 @@ import {
   refreshController,
   registerController,
 } from "./auth.controller.js";
+import { validateRequest } from "../../middlewares/validation.middleware.js";
+import { googleLoginSchema, loginSchema, registerSchema } from "./auth.validation.js";
 
 const router = Router();
 
@@ -24,10 +26,12 @@ const authRateLimiter = rateLimit({
   },
 });
 
-router.post("/register", authRateLimiter, registerController);
-router.post("/login", authRateLimiter, loginController);
-router.post("/refresh", authRateLimiter, refreshController);
-router.post("/logout", authRateLimiter, logoutController);
-router.post("/google", authRateLimiter, googleLoginController);
+router.use(authRateLimiter);
+
+router.post("/register",validateRequest(registerSchema, "body", "Invalid registeration data") , registerController);
+router.post("/login",validateRequest(loginSchema, "body", "Invalid login data") , loginController);
+router.post("/refresh", refreshController);
+router.post("/logout", logoutController);
+router.post("/google",validateRequest(googleLoginSchema, "body", "Invalid Google login data") , googleLoginController);
 
 export default router;
