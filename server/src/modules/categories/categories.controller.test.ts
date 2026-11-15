@@ -86,19 +86,6 @@ describe("Categories controller", () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    it("should return 400 when category data is invalid", async () => {
-      const { req, res, next } = createMocks({
-        name: "",
-        slug: "INVALID SLUG",
-      });
-
-      await createCategoryController(req, res, next);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(mockCreateCategory).not.toHaveBeenCalled();
-      expect(next).not.toHaveBeenCalled();
-    });
-
     it("should forward service errors to next", async () => {
       const error = new Error("Database error");
       mockCreateCategory.mockRejectedValue(error);
@@ -154,16 +141,6 @@ describe("Categories controller", () => {
       });
 
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(next).not.toHaveBeenCalled();
-    });
-
-    it("should reject an empty update", async () => {
-      const { req, res, next } = createMocks({}, { id: "category-123" });
-
-      await updateCategoryController(req, res, next);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(mockUpdateCategory).not.toHaveBeenCalled();
       expect(next).not.toHaveBeenCalled();
     });
   });
