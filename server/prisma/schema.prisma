@@ -61,6 +61,7 @@ model User {
   sessions       RefreshSession[]
   productReviews ProductReview[]
   cart           Cart?
+  addresses      Address[]
 
   @@map("users")
 }
@@ -253,3 +254,24 @@ model CartItem {
   @@map("cart_items")
 }
 
+model Address {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  label         String   @default("Home")
+  recipientName String
+  phone         String
+  addressLine1  String
+  addressLine2  String?
+  city          String
+  state         String
+  postalCode    String
+  country       String   @default("India")
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("addresses")
+}
