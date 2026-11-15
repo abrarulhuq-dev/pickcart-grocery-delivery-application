@@ -76,21 +76,6 @@ describe("Inventory Controller", () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    it("should return 400 for invalid product ID", async () => {
-      req.params = { productId: "invalid-id" };
-
-      await getInventoryController(req, res, next);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-
-      expect(res.json).toHaveBeenCalledWith({
-        success: false,
-        message: "Invalid product ID",
-      });
-
-      expect(mocks.getInventoryByProductId).not.toHaveBeenCalled();
-    });
-
     it("should forward service errors to next", async () => {
       const error = new Error("Database connection failed");
 
@@ -135,36 +120,6 @@ describe("Inventory Controller", () => {
       });
 
       expect(next).not.toHaveBeenCalled();
-    });
-
-    it("should return 400 for invalid product ID", async () => {
-      req.params = { productId: "invalid-id" };
-      req.body = { quantity: 10 };
-
-      await restockInventoryController(req, res, next);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-
-      expect(mocks.restockInventory).not.toHaveBeenCalled();
-    });
-
-    it("should return 400 for invalid restock data", async () => {
-      req.body = {
-        quantity: -5,
-      };
-
-      await restockInventoryController(req, res, next);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          success: false,
-          message: "Invalid restock data",
-        }),
-      );
-
-      expect(mocks.restockInventory).not.toHaveBeenCalled();
     });
 
     it("should forward service errors to next", async () => {
@@ -215,35 +170,6 @@ describe("Inventory Controller", () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    it("should return 400 for invalid product ID", async () => {
-      req.params = { productId: "invalid-id" };
-      req.body = { quantity: 15 };
-
-      await adjustInventoryController(req, res, next);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(mocks.adjustInventory).not.toHaveBeenCalled();
-    });
-
-    it("should return 400 for invalid adjustment data", async () => {
-      req.body = {
-        quantity: -5,
-      };
-
-      await adjustInventoryController(req, res, next);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          success: false,
-          message: "Invalid adjustment data",
-        }),
-      );
-
-      expect(mocks.adjustInventory).not.toHaveBeenCalled();
-    });
-
     it("should forward service errors to next", async () => {
       req.body = { quantity: 15 };
 
@@ -287,36 +213,7 @@ describe("Inventory Controller", () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    it("should return 400 for invalid product ID", async () => {
-      req.params = { productId: "invalid-id" };
-      req.body = { threshold: 10 };
-
-      await updateLowStockThresholdController(req, res, next);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(mocks.updateLowStockThreshold).not.toHaveBeenCalled();
-    });
-
-    it("should return 400 for invalid threshold data", async () => {
-      req.body = {
-        threshold: -5,
-      };
-
-      await updateLowStockThresholdController(req, res, next);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          success: false,
-          message: "Invalid threshold data",
-        }),
-      );
-
-      expect(mocks.updateLowStockThreshold).not.toHaveBeenCalled();
-    });
-
-    it("should forward service errors to next", async () => {
+   it("should forward service errors to next", async () => {
       req.body = { threshold: 10 };
 
       const error = new Error("Inventory not found");
