@@ -502,66 +502,70 @@ describe("Cart integration", () => {
       .expect(200);
 
     expect(response.body.success).toBe(true);
-    expect(response.body.data.cart).toHaveLength(0);
+    expect(response.body.data.cart).toBeNull();
+
+    const savedCart = await prisma.cart.findUnique({
+      where: { userId: customerId },
+    });
+
+    expect(savedCart).toBeNull();
   });
 
+  it("should not expose another customer's cart", async () => {
+    // First customer adds a product.
+    await request(app)
+      .post("/api/cart/items")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        productId,
+        quantity: 3,
+      })
+      .expect(200);
 
-it("should not expose another customer's cart", async () => {
-  // First customer adds a product.
-  await request(app)
-    .post("/api/cart/items")
-    .set("Authorization", `Bearer ${customerToken}`)
-    .send({
-      productId,
-      quantity: 3,
-    })
-    .expect(200);
+    // Second customer retrieves their own cart.
+    const response = await request(app)
+      .get("/api/cart")
+      .set("Authorization", `Bearer ${anotherCustomerToken}`)
+      .expect(200);
 
-  // Second customer retrieves their own cart.
-  const response = await request(app)
-    .get("/api/cart")
-    .set("Authorization", `Bearer ${anotherCustomerToken}`)
-    .expect(200);
-
-  expect(response.body.success).toBe(true);
-  expect(response.body.data.cart.items).toEqual([]);
-});
-
-it("should prevent another customer from updating or removing a cart item", async () => {
-  // First customer adds a product.
-  await request(app)
-    .post("/api/cart/items")
-    .set("Authorization", `Bearer ${customerToken}`)
-    .send({
-      productId,
-      quantity: 3,
-    })
-    .expect(200);
-
-  // Second customer cannot update it.
-  await request(app)
-    .patch(`/api/cart/items/${productId}`)
-    .set("Authorization", `Bearer ${anotherCustomerToken}`)
-    .send({
-      quantity: 5,
-    })
-    .expect(404);
-
-  // Second customer cannot remove it.
-  await request(app)
-    .delete(`/api/cart/items/${productId}`)
-    .set("Authorization", `Bearer ${anotherCustomerToken}`)
-    .expect(404);
-
-  // Original cart item remains unchanged.
-  const savedItem = await prisma.cartItem.findFirst({
-    where: {
-      productId,
-      cart: { userId: customerId },
-    },
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.cart.items).toEqual([]);
   });
 
-  expect(savedItem?.quantity).toBe(3);
-});
+  it("should prevent another customer from updating or removing a cart item", async () => {
+    // First customer adds a product.
+    await request(app)
+      .post("/api/cart/items")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        productId,
+        quantity: 3,
+      })
+      .expect(200);
 
+    // Second customer cannot update it.
+    await request(app)
+      .patch(`/api/cart/items/${productId}`)
+      .set("Authorization", `Bearer ${anotherCustomerToken}`)
+      .send({
+        quantity: 5,
+      })
+      .expect(404);
+
+    // Second customer cannot remove it.
+    await request(app)
+      .delete(`/api/cart/items/${productId}`)
+      .set("Authorization", `Bearer ${anotherCustomerToken}`)
+      .expect(404);
+
+    // Original cart item remains unchanged.
+    const savedItem = await prisma.cartItem.findFirst({
+      where: {
+        productId,
+        cart: { userId: customerId },
+      },
+    });
+
+    expect(savedItem?.quantity).toBe(3);
+  });
 });
