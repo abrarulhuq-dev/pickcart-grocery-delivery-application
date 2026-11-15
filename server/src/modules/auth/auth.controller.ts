@@ -27,24 +27,13 @@ const refreshCookieOptions = {
 
 export const registerController: RequestHandler = async (req, res, next) => {
   try {
-    const validation = registerSchema.safeParse(req.body);
-
-    if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid registeration data",
-        errors: validation.error.issues.map((issue) => ({
-          field: issue.path.join("."),
-          message: issue.message,
-        })),
-      });
-    }
+   
 
     const useragent = req.get("user-agent") ?? undefined;
 
    
 
-    const result = await registerUser(validation.data, {
+    const result = await registerUser(req.body, {
       useragent,
       ipAddress: req.ip,
     });
@@ -66,20 +55,9 @@ export const registerController: RequestHandler = async (req, res, next) => {
 
 export const loginController: RequestHandler = async (req, res, next) => {
   try {
-    const validation = loginSchema.safeParse(req.body);
 
-    if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid login data",
-        error: validation.error.issues.map((issue) => ({
-          field: issue.path.join("."),
-          message: issue.message,
-        })),
-      });
-    }
-
-    const result = await loginUser(validation.data, {
+    
+    const result = await loginUser(req.body, {
       useragent: req.get("user-agent"),
       ipAddress: req.ip,
     });
@@ -186,21 +164,9 @@ export const logoutController: RequestHandler = async (req, res, next) => {
 };
 
 export const googleLoginController: RequestHandler = async (req, res, next) => {
-  const validation = googleLoginSchema.safeParse(req.body);
 
-  if (!validation.success) {
-    return res.status(400).json({
-      success: false,
-      message: "Invalid Google login data",
-      errors: validation.error.issues.map((issue) => ({
-        field: issue.path.join("."),
-        message: issue.message,
-      })),
-    });
-  }
-
-  try {
-    const result = await googleLoginUser(validation.data, {
+   try {
+    const result = await googleLoginUser(req.body, {
       useragent: req.get("user-agent") ?? undefined,
       ipAddress: req.ip,
     });
