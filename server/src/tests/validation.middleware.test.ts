@@ -32,34 +32,45 @@ describe("validateRequest", () => {
     expect(next).toHaveBeenCalledWith();
   });
 
-  it("should forward a 400 error when request data is invalid", () => {
-    const schema = z.object({
-      quantity: z.number().positive(),
-    });
-
-    const req = {
-      body: {
-        quantity: -5,
-      },
-    } as Request;
-
-    const next = vi.fn();
-
-    const middleware = validateRequest(schema, "body");
-
-    middleware(req, {} as Response, next);
-
-    expect(next).toHaveBeenCalledOnce();
-
-    const error = next.mock.calls[0][0];
-
-    expect(error).toMatchObject({
-      statusCode: 400,
-    });
-
-    expect(error.message).toContain("quantity");
+  it("should return a 400 response when request data is invalid", () => {
+  const schema = z.object({
+    quantity: z.number().positive(),
   });
 
+  const req = {
+    body: {
+      quantity: -5,
+    },
+  } as Request;
+
+  const json = vi.fn();
+  const status = vi.fn().mockReturnValue({ json });
+
+  const res = {
+    status,
+  } as unknown as Response;
+
+  const next = vi.fn();
+
+  const middleware = validateRequest(schema, "body");
+
+  middleware(req, res, next);
+
+  expect(status).toHaveBeenCalledWith(400);
+
+  expect(json).toHaveBeenCalledWith({
+    success: false,
+    message: "Invalid request data",
+    errors: [
+      {
+        field: "quantity",
+        message: expect.any(String),
+      },
+    ],
+  });
+
+  expect(next).not.toHaveBeenCalled();
+});
   it("should validate route parameters", () => {
     const schema = z.object({
       productId: z.string().uuid(),
