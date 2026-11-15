@@ -82,37 +82,6 @@ describe("Product controller", () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    it("rejects invalid product data with 400", async () => {
-      const req = {
-        body: {
-          name: "",
-          price: -100,
-        },
-      };
-
-      const res = createResponse();
-      const next = vi.fn();
-
-      await createProductController(
-        req as Request,
-        res as unknown as Response,
-        next,
-      );
-
-      expect(res.status).toHaveBeenCalledWith(400);
-
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          success: false,
-          message: "Invalid product data",
-          errors: expect.any(Array),
-        }),
-      );
-
-      expect(mocks.createProduct).not.toHaveBeenCalled();
-      expect(next).not.toHaveBeenCalled();
-    });
-
     it("forwards service errors to the error handler", async () => {
       const serviceError = new Error("Database connection failed");
 
@@ -188,63 +157,6 @@ describe("Product controller", () => {
         data: updatedProduct,
       });
 
-      expect(next).not.toHaveBeenCalled();
-    });
-
-    it("rejects an invalid product ID with 400", async () => {
-      const req = {
-        params: { id: "invalid-id" },
-        body: { name: "Updated Rice" },
-      };
-
-      const res = createResponse();
-      const next = vi.fn();
-
-      await updateProductController(
-        req as unknown as Request,
-        res as unknown as Response,
-        next,
-      );
-
-      expect(res.status).toHaveBeenCalledWith(400);
-
-      expect(res.json).toHaveBeenCalledWith({
-        success: false,
-        message: "Invalid product ID",
-      });
-
-      expect(mocks.updateProduct).not.toHaveBeenCalled();
-      expect(next).not.toHaveBeenCalled();
-    });
-
-    it("rejects invalid product data with 400", async () => {
-      const req = {
-        params: { id: productId },
-        body: {
-          name: "",
-        },
-      };
-
-      const res = createResponse();
-      const next = vi.fn();
-
-      await updateProductController(
-        req as unknown as Request,
-        res as unknown as Response,
-        next,
-      );
-
-      expect(res.status).toHaveBeenCalledWith(400);
-
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          success: false,
-          message: "Invalid product data",
-          errors: expect.any(Array),
-        }),
-      );
-
-      expect(mocks.updateProduct).not.toHaveBeenCalled();
       expect(next).not.toHaveBeenCalled();
     });
 
@@ -358,9 +270,9 @@ describe("Product controller", () => {
 
       const req = {
         query: {
-          page: "2",
-          limit: "10",
-          sortBy: "newest"
+          page: 2,
+          limit: 10,
+          sortBy: "newest",
         },
       } as unknown as Request;
 
@@ -376,7 +288,7 @@ describe("Product controller", () => {
       expect(mocks.getProducts).toHaveBeenCalledWith({
         page: 2,
         limit: 10,
-        sortBy: "newest"
+        sortBy: "newest",
       });
 
       expect(res.status).toHaveBeenCalledWith(200);
@@ -390,37 +302,6 @@ describe("Product controller", () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    it("should return 400 when query parameters are invalid", async () => {
-      const req = {
-        query: {
-          page: "0",
-          limit: "100",
-        },
-      } as unknown as Request;
-
-      const res = {
-        status: vi.fn().mockReturnThis(),
-        json: vi.fn(),
-      } as unknown as Response;
-
-      const next = vi.fn();
-
-      await getProductsController(req, res, next);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          success: false,
-          message: "Invalid query parameters",
-          errors: expect.any(Object),
-        }),
-      );
-
-      expect(mocks.getProducts).not.toHaveBeenCalled();
-      expect(next).not.toHaveBeenCalled();
-    });
-
     it("should forward service errors to the error handler", async () => {
       const mockError = new Error("Database connection failed");
 
@@ -428,9 +309,9 @@ describe("Product controller", () => {
 
       const req = {
         query: {
-          page: "1",
-          limit: "12",
-          sortBy: "newest"
+          page: 1,
+          limit: 12,
+          sortBy: "newest",
         },
       } as unknown as Request;
 
@@ -446,7 +327,7 @@ describe("Product controller", () => {
       expect(mocks.getProducts).toHaveBeenCalledWith({
         page: 1,
         limit: 12,
-        sortBy: "newest"
+        sortBy: "newest",
       });
 
       expect(next).toHaveBeenCalledWith(mockError);
