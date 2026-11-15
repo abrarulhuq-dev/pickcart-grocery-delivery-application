@@ -150,8 +150,7 @@ describe("Inventory integration", () => {
   it("should allow an ADMIN to retrieve inventory", async () => {
     const response = await request(app)
       .get(`/api/inventory/${productId}`)
-      .set("Authorization", `Bearer ${adminToken}`)
-      .expect(200);
+      .set("Authorization", `Bearer ${adminToken}`);
 
     expect(response.body.success).toBe(true);
 
@@ -246,150 +245,150 @@ describe("Inventory integration", () => {
   });
 
   it("should reject invalid restock quantity", async () => {
-  const response = await request(app)
-    .post(`/api/inventory/${productId}/restock`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({
-      quantity: -5,
-      note: "Invalid restock",
-    })
-    .expect(400);
+    const response = await request(app)
+      .post(`/api/inventory/${productId}/restock`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        quantity: -5,
+        note: "Invalid restock",
+      })
+      .expect(400);
 
-  expect(response.body.success).toBe(false);
+    expect(response.body.success).toBe(false);
 
-  const inventory = await prisma.inventory.findUnique({
-    where: { productId },
+    const inventory = await prisma.inventory.findUnique({
+      where: { productId },
+    });
+
+    expect(inventory?.quantity).toBe(30);
   });
 
-  expect(inventory?.quantity).toBe(30);
-});
+  it("should adjust inventory and persist the movement", async () => {
+    const response = await request(app)
+      .patch(`/api/inventory/${productId}/adjust`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        quantity: 18,
+        note: "Integration test adjustment",
+      })
+      .expect(200);
 
-it("should adjust inventory and persist the movement", async () => {
-  const response = await request(app)
-    .patch(`/api/inventory/${productId}/adjust`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({
+    expect(response.body.success).toBe(true);
+
+    expect(response.body.data.inventory).toMatchObject({
+      productId,
       quantity: 18,
-      note: "Integration test adjustment",
-    })
-    .expect(200);
+      reservedQuantity: 4,
+      availableQuantity: 14,
+      stockStatus: "IN_STOCK",
+    });
 
-  expect(response.body.success).toBe(true);
+    const savedInventory = await prisma.inventory.findUnique({
+      where: { productId },
+    });
 
-  expect(response.body.data.inventory).toMatchObject({
-    productId,
-    quantity: 18,
-    reservedQuantity: 4,
-    availableQuantity: 14,
-    stockStatus: "IN_STOCK",
-  });
+    expect(savedInventory?.quantity).toBe(18);
 
-  const savedInventory = await prisma.inventory.findUnique({
-    where: { productId },
-  });
+    const movement = await prisma.inventoryMovement.findFirst({
+      where: {
+        inventoryId,
+        type: "ADJUSTMENT",
+      },
+    });
 
-  expect(savedInventory?.quantity).toBe(18);
-
-  const movement = await prisma.inventoryMovement.findFirst({
-    where: {
+    expect(movement).toMatchObject({
       inventoryId,
       type: "ADJUSTMENT",
-    },
+      quantityChange: -12,
+      reservedChange: 0,
+      note: "Integration test adjustment",
+    });
   });
+  it("should reject adjusting stock below reserved quantity", async () => {
+    const response = await request(app)
+      .patch(`/api/inventory/${productId}/adjust`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        quantity: 3,
+        note: "Invalid adjustment",
+      })
+      .expect(409);
 
-  expect(movement).toMatchObject({
-    inventoryId,
-    type: "ADJUSTMENT",
-    quantityChange: -12,
-    reservedChange: 0,
-    note: "Integration test adjustment",
+    expect(response.body.success).toBe(false);
+
+    const inventory = await prisma.inventory.findUnique({
+      where: { productId },
+    });
+
+    expect(inventory?.quantity).toBe(18);
   });
-});
-it("should reject adjusting stock below reserved quantity", async () => {
-  const response = await request(app)
-    .patch(`/api/inventory/${productId}/adjust`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({
-      quantity: 3,
-      note: "Invalid adjustment",
-    })
-    .expect(409);
+  it("should reject negative adjustment quantity", async () => {
+    const response = await request(app)
+      .patch(`/api/inventory/${productId}/adjust`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        quantity: -10,
+      })
+      .expect(400);
 
-  expect(response.body.success).toBe(false);
+    expect(response.body.success).toBe(false);
 
-  const inventory = await prisma.inventory.findUnique({
-    where: { productId },
+    const inventory = await prisma.inventory.findUnique({
+      where: { productId },
+    });
+
+    expect(inventory?.quantity).toBe(18);
   });
+  it("should update the low-stock threshold", async () => {
+    const response = await request(app)
+      .patch(`/api/inventory/${productId}/threshold`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        threshold: 8,
+      })
+      .expect(200);
 
-  expect(inventory?.quantity).toBe(18);
-});
-it("should reject negative adjustment quantity", async () => {
-  const response = await request(app)
-    .patch(`/api/inventory/${productId}/adjust`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({
-      quantity: -10,
-    })
-    .expect(400);
+    expect(response.body.success).toBe(true);
 
-  expect(response.body.success).toBe(false);
+    expect(response.body.data.inventory).toMatchObject({
+      productId,
+      quantity: 18,
+      reservedQuantity: 4,
+      lowStockThreshold: 8,
+      availableQuantity: 14,
+    });
 
-  const inventory = await prisma.inventory.findUnique({
-    where: { productId },
+    const inventory = await prisma.inventory.findUnique({
+      where: { productId },
+    });
+
+    expect(inventory?.lowStockThreshold).toBe(8);
   });
+  it("should reject a negative low-stock threshold", async () => {
+    const response = await request(app)
+      .patch(`/api/inventory/${productId}/threshold`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        threshold: -5,
+      })
+      .expect(400);
 
-  expect(inventory?.quantity).toBe(18);
-});
-it("should update the low-stock threshold", async () => {
-  const response = await request(app)
-    .patch(`/api/inventory/${productId}/threshold`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({
-      threshold: 8,
-    })
-    .expect(200);
+    expect(response.body.success).toBe(false);
 
-  expect(response.body.success).toBe(true);
+    const inventory = await prisma.inventory.findUnique({
+      where: { productId },
+    });
 
-  expect(response.body.data.inventory).toMatchObject({
-    productId,
-    quantity: 18,
-    reservedQuantity: 4,
-    lowStockThreshold: 8,
-    availableQuantity: 14,
+    expect(inventory?.lowStockThreshold).toBe(8);
   });
+  it("should return 404 when inventory does not exist", async () => {
+    const nonexistentProductId = randomUUID();
 
-  const inventory = await prisma.inventory.findUnique({
-    where: { productId },
+    const response = await request(app)
+      .get(`/api/inventory/${nonexistentProductId}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .expect(404);
+
+    expect(response.body.success).toBe(false);
   });
-
-  expect(inventory?.lowStockThreshold).toBe(8);
-});
-it("should reject a negative low-stock threshold", async () => {
-  const response = await request(app)
-    .patch(`/api/inventory/${productId}/threshold`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({
-      threshold: -5,
-    })
-    .expect(400);
-
-  expect(response.body.success).toBe(false);
-
-  const inventory = await prisma.inventory.findUnique({
-    where: { productId },
-  });
-
-  expect(inventory?.lowStockThreshold).toBe(8);
-});
-it("should return 404 when inventory does not exist", async () => {
-  const nonexistentProductId = randomUUID();
-
-  const response = await request(app)
-    .get(`/api/inventory/${nonexistentProductId}`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .expect(404);
-
-  expect(response.body.success).toBe(false);
-});
 });

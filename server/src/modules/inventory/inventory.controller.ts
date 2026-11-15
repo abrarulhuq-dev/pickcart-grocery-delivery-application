@@ -5,12 +5,7 @@ import {
   restockInventory,
   updateLowStockThreshold,
 } from "./inventory.service.js";
-import {
-  adjustInventorySchema,
-  inventoryProductIdParamsSchema,
-  restockInventorySchema,
-  updateLowStockThresholdSchema,
-} from "./inventory.validation.js";
+
 
 // Get inventory by product ID.
 export const getInventoryController: RequestHandler = async (
@@ -19,16 +14,8 @@ export const getInventoryController: RequestHandler = async (
   next,
 ) => {
   try {
-    const validation = inventoryProductIdParamsSchema.safeParse(req.params);
-
-    if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid product ID",
-      });
-    }
-
-    const { productId } = validation.data;
+    
+    const { productId } = req.params as { productId: string };
 
     const inventory = await getInventoryByProductId(productId);
 
@@ -51,30 +38,9 @@ export const restockInventoryController: RequestHandler = async (
   next,
 ) => {
   try {
-    const paramsValidation = inventoryProductIdParamsSchema.safeParse(
-      req.params,
-    );
+       const { productId } = req.params as { productId: string };
 
-    if (!paramsValidation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid product ID",
-      });
-    }
-
-    const bodyValidation = restockInventorySchema.safeParse(req.body);
-
-    if (!bodyValidation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid restock data",
-        errors: bodyValidation.error.issues,
-      });
-    }
-
-    const { productId } = paramsValidation.data;
-
-    const inventory = await restockInventory(productId, bodyValidation.data);
+    const inventory = await restockInventory(productId, req.body);
 
     return res.status(200).json({
       success: true,
@@ -95,30 +61,11 @@ export const adjustInventoryController: RequestHandler = async (
   next,
 ) => {
   try {
-    const paramsValidation = inventoryProductIdParamsSchema.safeParse(
-      req.params,
-    );
+    
 
-    if (!paramsValidation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid product ID",
-      });
-    }
+    const { productId } = req.params as { productId: string };
 
-    const bodyValidation = adjustInventorySchema.safeParse(req.body);
-
-    if (!bodyValidation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid adjustment data",
-        errors: bodyValidation.error.issues,
-      });
-    }
-
-    const { productId } = paramsValidation.data;
-
-    const inventory = await adjustInventory(productId, bodyValidation.data);
+    const inventory = await adjustInventory(productId, req.body);
 
     return res.status(200).json({
       success: true,
@@ -139,29 +86,9 @@ export const updateLowStockThresholdController: RequestHandler = async (
   next,
 ) => {
   try {
-    const paramsValidation = inventoryProductIdParamsSchema.safeParse(
-      req.params,
-    );
-
-    if (!paramsValidation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid product ID",
-      });
-    }
-
-    const bodyValidation = updateLowStockThresholdSchema.safeParse(req.body);
-
-    if (!bodyValidation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid threshold data",
-        errors: bodyValidation.error.issues,
-      });
-    }
-
-    const { productId } = paramsValidation.data;
-    const { threshold } = bodyValidation.data;
+    
+    const { productId } = req.params as { productId: string };
+    const { threshold } = req.body;
 
     const inventory = await updateLowStockThreshold(productId, threshold);
 
