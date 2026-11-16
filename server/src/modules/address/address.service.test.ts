@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CreateAddressInput } from "./address.validation.js";
-import { AddressServiceError, createAddress } from "./address.service.js";
+import { AddressServiceError, createAddress, getAddresses } from "./address.service.js";
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   addressFindFirst: vi.fn(),
   addressUpdateMany: vi.fn(),
   addressCreate: vi.fn(),
+  addressFindMany: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -16,6 +17,7 @@ vi.mock("../../lib/prisma.js", () => ({
       findFirst: mocks.addressFindFirst,
       updateMany: mocks.addressUpdateMany,
       create: mocks.addressCreate,
+      findMany: mocks.addressFindMany,
     },
     $transaction: mocks.transaction,
   },
@@ -187,4 +189,49 @@ describe("Address service", () => {
       await expect(createAddress(userId, addressInput)).rejects.toBe(error);
     });
   });
+
+  describe("getAddresses", () => {
+  it("should return all addresses belonging to the user", async () => {
+    const addresses = [
+      mockAddress,
+      {
+        ...mockAddress,
+        id: "750e8400-e29b-41d4-a716-446655440000",
+        isDefault: false,
+      },
+    ];
+
+    mocks.addressFindMany.mockResolvedValue(addresses);
+
+    const result = await getAddresses(userId);
+
+    expect(result).toEqual(addresses);
+
+    expect(mocks.addressFindMany).toHaveBeenCalledWith({
+      where: { userId },
+      orderBy: [
+        { isDefault: "desc" },
+        { createdAt: "desc" },
+      ],
+    });
+  });
+
+  it("should return an empty array when the user has no addresses", async () => {
+    mocks.addressFindMany.mockResolvedValue([]);
+
+    const result = await getAddresses(userId);
+
+    expect(result).toEqual([]);
+  });
+
+  it("should propagate unexpected database errors", async () => {
+    mocks.addressFindMany.mockRejectedValue(
+      new Error("Database connection failed"),
+    );
+
+    await expect(getAddresses(userId)).rejects.toThrow(
+      "Database connection failed",
+    );
+  });
+});
 });
