@@ -67,6 +67,7 @@ describe("Address service", () => {
       updateMany: mocks.addressUpdateMany,
       create: mocks.addressCreate,
       update: mocks.addressUpdate,
+      delete: mocks.addressDelete,
     },
   };
 
