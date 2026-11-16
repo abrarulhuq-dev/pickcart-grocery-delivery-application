@@ -5,6 +5,7 @@ import {
   createAddress,
   deleteAddress,
   getAddresses,
+  setDefaultAddress,
   updateAddress,
 } from "./address.service.js";
 
@@ -471,6 +472,91 @@ describe("Address service", () => {
       mocks.transaction.mockRejectedValue(error);
 
       await expect(deleteAddress(userId, addressId)).rejects.toBe(error);
+    });
+  });
+
+  describe("setDefaultAddress", () => {
+    it("should set the selected address as default", async () => {
+      const updatedAddress = {
+        ...mockAddress,
+        isDefault: true,
+      };
+
+      mocks.addressFindFirst.mockResolvedValue({
+        ...mockAddress,
+        isDefault: false,
+      });
+
+      mocks.addressUpdateMany.mockResolvedValue({ count: 1 });
+      mocks.addressUpdate.mockResolvedValue(updatedAddress);
+
+      const result = await setDefaultAddress(userId, addressId);
+
+      expect(result).toEqual(updatedAddress);
+
+      expect(mocks.addressFindFirst).toHaveBeenCalledWith({
+        where: {
+          id: addressId,
+          userId,
+        },
+      });
+
+      expect(mocks.addressUpdateMany).toHaveBeenCalledWith({
+        where: {
+          userId,
+          isDefault: true,
+          id: { not: addressId },
+        },
+        data: {
+          isDefault: false,
+        },
+      });
+
+      expect(mocks.addressUpdate).toHaveBeenCalledWith({
+        where: { id: addressId },
+        data: { isDefault: true },
+      });
+    });
+
+    it("should throw a 404 error when the address does not belong to the user", async () => {
+      mocks.addressFindFirst.mockResolvedValue(null);
+
+      await expect(setDefaultAddress(userId, addressId)).rejects.toMatchObject({
+        message: "Address not found",
+        statusCode: 404,
+      });
+
+      expect(mocks.addressUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.addressUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should translate Prisma transaction conflicts into a 409 error", async () => {
+      mocks.transaction.mockRejectedValue({
+        code: "P2034",
+      });
+
+      await expect(setDefaultAddress(userId, addressId)).rejects.toMatchObject({
+        message: "Addresses were modified concurrently. Please try again",
+        statusCode: 409,
+      });
+    });
+
+    it("should propagate unexpected database errors", async () => {
+      mocks.transaction.mockRejectedValue(
+        new Error("Database connection failed"),
+      );
+
+      await expect(setDefaultAddress(userId, addressId)).rejects.toThrow(
+        "Database connection failed",
+      );
+    });
+
+    it("should preserve AddressServiceError instances", async () => {
+      const error = new AddressServiceError("Custom error", 422);
+
+      mocks.transaction.mockRejectedValue(error);
+
+      await expect(setDefaultAddress(userId, addressId)).rejects.toBe(error);
     });
   });
 });
