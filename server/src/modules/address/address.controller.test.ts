@@ -156,4 +156,103 @@ describe("Address Controller", () => {
       expect(next).toHaveBeenCalledWith(error);
     });
   });
+
+  describe("getAddressByIdController", () => {
+    it("should return the requested address with 200", async () => {
+      mocks.getAddressById.mockResolvedValue(mockAddress);
+
+      await getAddressByIdController(req, res, next);
+
+      expect(mocks.getAddressById).toHaveBeenCalledWith(auth, addressId);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+
+      expect(res.json).toHaveBeenCalledWith({
+        data: mockAddress,
+      });
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should forward service errors to the error handler", async () => {
+      const error = new Error("Address not found");
+
+      mocks.getAddressById.mockRejectedValue(error);
+
+      await getAddressByIdController(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(error);
+    });
+  });
+
+  describe("updateAddressController", () => {
+    it("should update an address and return 200", async () => {
+      const input = {
+        recipientName: "Updated Recipient",
+        city: "Kochi",
+      };
+
+      const updatedAddress = {
+        ...mockAddress,
+        ...input,
+      };
+
+      req.body = input;
+
+      mocks.updateAddress.mockResolvedValue(updatedAddress);
+
+      await updateAddressController(req, res, next);
+
+      expect(mocks.updateAddress).toHaveBeenCalledWith(auth, addressId, input);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+
+      expect(res.json).toHaveBeenCalledWith({
+        message: "Address updated successfully",
+        data: updatedAddress,
+      });
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should forward service errors to the error handler", async () => {
+      const error = new Error("Address not found");
+
+      mocks.updateAddress.mockRejectedValue(error);
+
+      await updateAddressController(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(error);
+    });
+  });
+
+  describe("deleteAddressController", () => {
+    it("should delete an address and return 200", async () => {
+      const result = {
+        message: "Address deleted successfully",
+      };
+
+      mocks.deleteAddress.mockResolvedValue(result);
+
+      await deleteAddressController(req, res, next);
+
+      expect(mocks.deleteAddress).toHaveBeenCalledWith(auth, addressId);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+
+      expect(res.json).toHaveBeenCalledWith(result);
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should forward service errors to the error handler", async () => {
+      const error = new Error("Address not found");
+
+      mocks.deleteAddress.mockRejectedValue(error);
+
+      await deleteAddressController(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(error);
+    });
+  });
 });
