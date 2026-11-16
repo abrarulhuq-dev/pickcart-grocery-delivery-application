@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CreateAddressInput } from "./address.validation.js";
-import { AddressServiceError, createAddress, getAddresses } from "./address.service.js";
+import {
+  AddressServiceError,
+  createAddress,
+  getAddresses,
+  updateAddress,
+} from "./address.service.js";
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
@@ -9,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   addressUpdateMany: vi.fn(),
   addressCreate: vi.fn(),
   addressFindMany: vi.fn(),
+  addressUpdate: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -18,6 +24,7 @@ vi.mock("../../lib/prisma.js", () => ({
       updateMany: mocks.addressUpdateMany,
       create: mocks.addressCreate,
       findMany: mocks.addressFindMany,
+      update: mocks.addressUpdate,
     },
     $transaction: mocks.transaction,
   },
@@ -55,6 +62,7 @@ describe("Address service", () => {
       findFirst: mocks.addressFindFirst,
       updateMany: mocks.addressUpdateMany,
       create: mocks.addressCreate,
+      update: mocks.addressUpdate,
     },
   };
 
@@ -191,47 +199,160 @@ describe("Address service", () => {
   });
 
   describe("getAddresses", () => {
-  it("should return all addresses belonging to the user", async () => {
-    const addresses = [
-      mockAddress,
-      {
-        ...mockAddress,
-        id: "750e8400-e29b-41d4-a716-446655440000",
-        isDefault: false,
-      },
-    ];
+    it("should return all addresses belonging to the user", async () => {
+      const addresses = [
+        mockAddress,
+        {
+          ...mockAddress,
+          id: "750e8400-e29b-41d4-a716-446655440000",
+          isDefault: false,
+        },
+      ];
 
-    mocks.addressFindMany.mockResolvedValue(addresses);
+      mocks.addressFindMany.mockResolvedValue(addresses);
 
-    const result = await getAddresses(userId);
+      const result = await getAddresses(userId);
 
-    expect(result).toEqual(addresses);
+      expect(result).toEqual(addresses);
 
-    expect(mocks.addressFindMany).toHaveBeenCalledWith({
-      where: { userId },
-      orderBy: [
-        { isDefault: "desc" },
-        { createdAt: "desc" },
-      ],
+      expect(mocks.addressFindMany).toHaveBeenCalledWith({
+        where: { userId },
+        orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+      });
+    });
+
+    it("should return an empty array when the user has no addresses", async () => {
+      mocks.addressFindMany.mockResolvedValue([]);
+
+      const result = await getAddresses(userId);
+
+      expect(result).toEqual([]);
+    });
+
+    it("should propagate unexpected database errors", async () => {
+      mocks.addressFindMany.mockRejectedValue(
+        new Error("Database connection failed"),
+      );
+
+      await expect(getAddresses(userId)).rejects.toThrow(
+        "Database connection failed",
+      );
     });
   });
 
-  it("should return an empty array when the user has no addresses", async () => {
-    mocks.addressFindMany.mockResolvedValue([]);
+  describe("updateAddress", () => {
+    it("should update an address belonging to the user", async () => {
+      const input = {
+        recipientName: "Updated Recipient",
+        city: "Kochi",
+      };
 
-    const result = await getAddresses(userId);
+      const updatedAddress = {
+        ...mockAddress,
+        ...input,
+      };
 
-    expect(result).toEqual([]);
+      mocks.addressFindFirst.mockResolvedValue(mockAddress);
+      mocks.addressUpdate.mockResolvedValue(updatedAddress);
+
+      const result = await updateAddress(userId, addressId, input);
+
+      expect(result).toEqual(updatedAddress);
+
+      expect(mocks.addressFindFirst).toHaveBeenCalledWith({
+        where: {
+          id: addressId,
+          userId,
+        },
+      });
+
+      expect(mocks.addressUpdate).toHaveBeenCalledWith({
+        where: { id: addressId },
+        data: input,
+      });
+
+      expect(mocks.addressUpdateMany).not.toHaveBeenCalled();
+    });
+
+    it("should unset the previous default when setting another address as default", async () => {
+      const input = {
+        isDefault: true,
+      };
+
+      const updatedAddress = {
+        ...mockAddress,
+        isDefault: true,
+      };
+
+      mocks.addressFindFirst.mockResolvedValue(mockAddress);
+      mocks.addressUpdateMany.mockResolvedValue({ count: 1 });
+      mocks.addressUpdate.mockResolvedValue(updatedAddress);
+
+      const result = await updateAddress(userId, addressId, input);
+
+      expect(result).toEqual(updatedAddress);
+
+      expect(mocks.addressUpdateMany).toHaveBeenCalledWith({
+        where: {
+          userId,
+          isDefault: true,
+          id: { not: addressId },
+        },
+        data: {
+          isDefault: false,
+        },
+      });
+
+      expect(mocks.addressUpdate).toHaveBeenCalledWith({
+        where: { id: addressId },
+        data: input,
+      });
+    });
+
+    it("should throw a 404 error when the address does not belong to the user", async () => {
+      mocks.addressFindFirst.mockResolvedValue(null);
+
+      await expect(
+        updateAddress(userId, addressId, { city: "Kochi" }),
+      ).rejects.toMatchObject({
+        message: "Address not found",
+        statusCode: 404,
+      });
+
+      expect(mocks.addressUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should translate Prisma transaction conflicts into a 409 error", async () => {
+      mocks.transaction.mockRejectedValue({
+        code: "P2034",
+      });
+
+      await expect(
+        updateAddress(userId, addressId, { city: "Kochi" }),
+      ).rejects.toMatchObject({
+        message: "Addresses were modified concurrently. Please try again",
+        statusCode: 409,
+      });
+    });
+
+    it("should propagate unexpected database errors", async () => {
+      mocks.transaction.mockRejectedValue(
+        new Error("Database connection failed"),
+      );
+
+      await expect(
+        updateAddress(userId, addressId, { city: "Kochi" }),
+      ).rejects.toThrow("Database connection failed");
+    });
+
+    it("should preserve AddressServiceError instances", async () => {
+      const error = new AddressServiceError("Custom error", 422);
+
+      mocks.transaction.mockRejectedValue(error);
+
+      await expect(
+        updateAddress(userId, addressId, { city: "Kochi" }),
+      ).rejects.toBe(error);
+    });
   });
-
-  it("should propagate unexpected database errors", async () => {
-    mocks.addressFindMany.mockRejectedValue(
-      new Error("Database connection failed"),
-    );
-
-    await expect(getAddresses(userId)).rejects.toThrow(
-      "Database connection failed",
-    );
-  });
-});
 });
