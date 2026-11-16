@@ -1,0 +1,190 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CreateAddressInput } from "./address.validation.js";
+import { AddressServiceError, createAddress } from "./address.service.js";
+
+const mocks = vi.hoisted(() => ({
+  transaction: vi.fn(),
+
+  addressFindFirst: vi.fn(),
+  addressUpdateMany: vi.fn(),
+  addressCreate: vi.fn(),
+}));
+
+vi.mock("../../lib/prisma.js", () => ({
+  prisma: {
+    address: {
+      findFirst: mocks.addressFindFirst,
+      updateMany: mocks.addressUpdateMany,
+      create: mocks.addressCreate,
+    },
+    $transaction: mocks.transaction,
+  },
+}));
+
+describe("Address service", () => {
+  const userId = "550e8400-e29b-41d4-a716-446655440000";
+
+  const addressId = "650e8400-e29b-41d4-a716-446655440000";
+
+  const addressInput: CreateAddressInput = {
+    label: "Home",
+    recipientName: "Abrar",
+    phone: "+919876543210",
+    addressLine1: "123 Main Street",
+    addressLine2: "Near City Center",
+    city: "Thiruvananthapuram",
+    state: "Kerala",
+    postalCode: "695001",
+    country: "India",
+    isDefault: false,
+  };
+
+  const mockAddress = {
+    id: addressId,
+    userId,
+    ...addressInput,
+    isDefault: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+
+  const transactionClient = {
+    address: {
+      findFirst: mocks.addressFindFirst,
+      updateMany: mocks.addressUpdateMany,
+      create: mocks.addressCreate,
+    },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    mocks.transaction.mockImplementation(async (callback) =>
+      callback(transactionClient),
+    );
+  });
+
+  describe("createAddress", () => {
+    it("should create the first address as the default address", async () => {
+      mocks.addressFindFirst.mockResolvedValue(null);
+      mocks.addressCreate.mockResolvedValue(mockAddress);
+
+      const result = await createAddress(userId, addressInput);
+
+      expect(result).toEqual(mockAddress);
+
+      expect(mocks.addressFindFirst).toHaveBeenCalledWith({
+        where: { userId },
+        select: { id: true },
+      });
+
+      expect(mocks.addressUpdateMany).toHaveBeenCalledWith({
+        where: {
+          userId,
+          isDefault: true,
+        },
+        data: {
+          isDefault: false,
+        },
+      });
+
+      expect(mocks.addressCreate).toHaveBeenCalledWith({
+        data: {
+          ...addressInput,
+          userId,
+          isDefault: true,
+        },
+      });
+
+      expect(mocks.transaction).toHaveBeenCalledOnce();
+    });
+
+    it("should create a non-default address when another address already exists", async () => {
+      mocks.addressFindFirst.mockResolvedValue({
+        id: "750e8400-e29b-41d4-a716-446655440000",
+      });
+
+      mocks.addressCreate.mockResolvedValue({
+        ...mockAddress,
+        isDefault: false,
+      });
+
+      const result = await createAddress(userId, addressInput);
+
+      expect(result.isDefault).toBe(false);
+
+      expect(mocks.addressUpdateMany).not.toHaveBeenCalled();
+
+      expect(mocks.addressCreate).toHaveBeenCalledWith({
+        data: {
+          ...addressInput,
+          userId,
+          isDefault: false,
+        },
+      });
+    });
+
+    it("should unset the previous default when creating a new default address", async () => {
+      mocks.addressFindFirst.mockResolvedValue({
+        id: "750e8400-e29b-41d4-a716-446655440000",
+      });
+
+      mocks.addressUpdateMany.mockResolvedValue({ count: 1 });
+      mocks.addressCreate.mockResolvedValue(mockAddress);
+
+      const input = {
+        ...addressInput,
+        isDefault: true,
+      };
+
+      await createAddress(userId, input);
+
+      expect(mocks.addressUpdateMany).toHaveBeenCalledWith({
+        where: {
+          userId,
+          isDefault: true,
+        },
+        data: {
+          isDefault: false,
+        },
+      });
+
+      expect(mocks.addressCreate).toHaveBeenCalledWith({
+        data: {
+          ...input,
+          userId,
+          isDefault: true,
+        },
+      });
+    });
+
+    it("should translate Prisma transaction conflicts into a 409 error", async () => {
+      mocks.transaction.mockRejectedValue({
+        code: "P2034",
+      });
+
+      await expect(createAddress(userId, addressInput)).rejects.toMatchObject({
+        message: "Addresses were modified concurrently. Please try again",
+        statusCode: 409,
+      });
+    });
+
+    it("should propagate unexpected database errors", async () => {
+      mocks.transaction.mockRejectedValue(
+        new Error("Database connection failed"),
+      );
+
+      await expect(createAddress(userId, addressInput)).rejects.toThrow(
+        "Database connection failed",
+      );
+    });
+
+    it("should preserve AddressServiceError instances", async () => {
+      const error = new AddressServiceError("Custom error", 422);
+
+      mocks.transaction.mockRejectedValue(error);
+
+      await expect(createAddress(userId, addressInput)).rejects.toBe(error);
+    });
+  });
+});
