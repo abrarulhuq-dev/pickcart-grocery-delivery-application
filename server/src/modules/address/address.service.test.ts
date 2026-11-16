@@ -3,6 +3,7 @@ import { CreateAddressInput } from "./address.validation.js";
 import {
   AddressServiceError,
   createAddress,
+  deleteAddress,
   getAddresses,
   updateAddress,
 } from "./address.service.js";
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   addressCreate: vi.fn(),
   addressFindMany: vi.fn(),
   addressUpdate: vi.fn(),
+  addressDelete: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -25,6 +27,7 @@ vi.mock("../../lib/prisma.js", () => ({
       create: mocks.addressCreate,
       findMany: mocks.addressFindMany,
       update: mocks.addressUpdate,
+      delete: mocks.addressDelete,
     },
     $transaction: mocks.transaction,
   },
@@ -353,6 +356,121 @@ describe("Address service", () => {
       await expect(
         updateAddress(userId, addressId, { city: "Kochi" }),
       ).rejects.toBe(error);
+    });
+  });
+
+  describe("deleteAddress", () => {
+    it("should delete a non-default address without changing other addresses", async () => {
+      mocks.addressFindFirst.mockResolvedValue({
+        ...mockAddress,
+        isDefault: false,
+      });
+
+      mocks.addressDelete.mockResolvedValue(mockAddress);
+
+      const result = await deleteAddress(userId, addressId);
+
+      expect(result).toEqual({
+        message: "Address deleted successfully",
+      });
+
+      expect(mocks.addressDelete).toHaveBeenCalledWith({
+        where: { id: addressId },
+      });
+
+      expect(mocks.addressFindFirst).toHaveBeenCalledOnce();
+
+      expect(mocks.addressUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should promote the oldest remaining address when deleting the default address", async () => {
+      const nextAddress = {
+        ...mockAddress,
+        id: "750e8400-e29b-41d4-a716-446655440000",
+        isDefault: false,
+      };
+
+      mocks.addressFindFirst
+        .mockResolvedValueOnce(mockAddress)
+        .mockResolvedValueOnce(nextAddress);
+
+      mocks.addressDelete.mockResolvedValue(mockAddress);
+      mocks.addressUpdate.mockResolvedValue({
+        ...nextAddress,
+        isDefault: true,
+      });
+
+      const result = await deleteAddress(userId, addressId);
+
+      expect(result).toEqual({
+        message: "Address deleted successfully",
+      });
+
+      expect(mocks.addressFindFirst).toHaveBeenNthCalledWith(2, {
+        where: { userId },
+        orderBy: { createdAt: "asc" },
+      });
+
+      expect(mocks.addressUpdate).toHaveBeenCalledWith({
+        where: { id: nextAddress.id },
+        data: { isDefault: true },
+      });
+    });
+
+    it("should not promote another address when no addresses remain", async () => {
+      mocks.addressFindFirst
+        .mockResolvedValueOnce(mockAddress)
+        .mockResolvedValueOnce(null);
+
+      mocks.addressDelete.mockResolvedValue(mockAddress);
+
+      const result = await deleteAddress(userId, addressId);
+
+      expect(result).toEqual({
+        message: "Address deleted successfully",
+      });
+
+      expect(mocks.addressUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should throw a 404 error when the address does not belong to the user", async () => {
+      mocks.addressFindFirst.mockResolvedValue(null);
+
+      await expect(deleteAddress(userId, addressId)).rejects.toMatchObject({
+        message: "Address not found",
+        statusCode: 404,
+      });
+
+      expect(mocks.addressDelete).not.toHaveBeenCalled();
+    });
+
+    it("should translate Prisma transaction conflicts into a 409 error", async () => {
+      mocks.transaction.mockRejectedValue({
+        code: "P2034",
+      });
+
+      await expect(deleteAddress(userId, addressId)).rejects.toMatchObject({
+        message: "Addresses were modified concurrently. Please try again",
+        statusCode: 409,
+      });
+    });
+
+    it("should propagate unexpected database errors", async () => {
+      mocks.transaction.mockRejectedValue(
+        new Error("Database connection failed"),
+      );
+
+      await expect(deleteAddress(userId, addressId)).rejects.toThrow(
+        "Database connection failed",
+      );
+    });
+
+    it("should preserve AddressServiceError instances", async () => {
+      const error = new AddressServiceError("Custom error", 422);
+
+      mocks.transaction.mockRejectedValue(error);
+
+      await expect(deleteAddress(userId, addressId)).rejects.toBe(error);
     });
   });
 });
