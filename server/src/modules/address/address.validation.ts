@@ -1,11 +1,13 @@
+
 import z from "zod";
 
 export const addressIdSchema = z.object({
   id: z.string().uuid("Invalid address ID"),
 });
 
-export const createAddressSchema = z.object({
-  label: z.string().trim().min(2).max(50).default("Home"),
+// Shared field validators without defaults.
+const addressFields = {
+  label: z.string().trim().min(2).max(50),
   recipientName: z.string().trim().min(2).max(100),
   phone: z
     .string()
@@ -16,11 +18,20 @@ export const createAddressSchema = z.object({
   city: z.string().trim().min(2).max(100),
   state: z.string().trim().min(2).max(100),
   postalCode: z.string().trim().min(3).max(20),
-  country: z.string().trim().min(2).max(100).default("India"),
-  isDefault: z.boolean().default(false),
+  country: z.string().trim().min(2).max(100),
+  isDefault: z.boolean(),
+};
+
+export const createAddressSchema = z.object({
+  ...addressFields,
+  label: addressFields.label.default("Home"),
+  country: addressFields.country.default("India"),
+  isDefault: addressFields.isDefault.default(false),
 });
 
-export const updateAddressSchema = createAddressSchema
+
+export const updateAddressSchema = z
+  .object(addressFields)
   .partial()
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field must be provided for update",

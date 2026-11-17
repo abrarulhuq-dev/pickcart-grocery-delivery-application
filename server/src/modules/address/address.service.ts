@@ -78,7 +78,7 @@ export async function createAddress(userId: string, input: CreateAddressInput) {
 }
 
 export async function getAddresses(userId: string) {
-  return prisma.address.findMany({
+  const addresses = await prisma.address.findMany({
     where: {
       userId,
     },
@@ -91,6 +91,12 @@ export async function getAddresses(userId: string) {
       },
     ],
   });
+
+  // if(!addresses) {
+  //   throw new AddressServiceError("Addresses not found", 404);
+  // }
+
+  return addresses;
 }
 
 export async function getAddressById(userId: string, addressId: string) {
