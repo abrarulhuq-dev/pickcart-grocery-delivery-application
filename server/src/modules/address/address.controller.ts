@@ -15,12 +15,12 @@ export const createAddressController: RequestHandler = async (
   next,
 ) => {
   try {
-    const auth = res.locals.auth.userId 
+    const auth = res.locals.auth.userId;
 
-    
     const address = await createAddress(auth, req.body);
 
-    res.status(201).json({
+    return res.status(201).json({
+      success: true,
       message: "Address created successfully",
       data: address,
     });
@@ -35,13 +35,13 @@ export const getAddressesController: RequestHandler = async (
   next,
 ) => {
   try {
-   const auth = res.locals.auth.userId 
-
-   
+    const auth = res.locals.auth.userId;
 
     const addresses = await getAddresses(auth);
 
-    res.status(200).json({
+    return res.status(200).json({
+      success: true,
+      message: "Addresses fetched successfully",
       data: addresses,
     });
   } catch (error) {
@@ -55,11 +55,13 @@ export const getAddressByIdController: RequestHandler = async (
   next,
 ) => {
   try {
-   const auth = res.locals.auth.userId 
+    const auth = res.locals.auth.userId;
 
     const address = await getAddressById(auth, req.params.id as string);
 
-    res.status(200).json({
+    return res.status(200).json({
+      success: true,
+      message: "Address fetched successfully",
       data: address,
     });
   } catch (error) {
@@ -73,8 +75,7 @@ export const updateAddressController: RequestHandler = async (
   next,
 ) => {
   try {
-    const auth = res.locals.auth.userId 
-   
+    const auth = res.locals.auth.userId;
 
     const address = await updateAddress(
       auth,
@@ -82,7 +83,8 @@ export const updateAddressController: RequestHandler = async (
       req.body,
     );
 
-    res.status(200).json({
+    return res.status(200).json({
+      success: true,
       message: "Address updated successfully",
       data: address,
     });
@@ -97,11 +99,14 @@ export const deleteAddressController: RequestHandler = async (
   next,
 ) => {
   try {
-    const auth = res.locals.auth.userId 
+    const auth = res.locals.auth.userId;
 
     const result = await deleteAddress(auth, req.params.id as string);
 
-    res.status(200).json(result);
+    res.status(200).json({
+      message: "Address deleted successfully",
+      data: result,
+    });
   } catch (error) {
     next(error);
   }
@@ -113,11 +118,8 @@ export const setDefaultAddressController: RequestHandler = async (
   next,
 ) => {
   try {
-    const auth = res.locals.auth.userId 
-    const address = await setDefaultAddress(
-      auth,
-      req.params.id as string,
-    );
+    const auth = res.locals.auth.userId;
+    const address = await setDefaultAddress(auth, req.params.id as string);
 
     res.status(200).json({
       message: "Default address updated successfully",
