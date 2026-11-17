@@ -104,6 +104,7 @@ export const deleteAddressController: RequestHandler = async (
     const result = await deleteAddress(auth, req.params.id as string);
 
     res.status(200).json({
+      success: true,
       message: "Address deleted successfully",
       data: result,
     });
@@ -122,6 +123,7 @@ export const setDefaultAddressController: RequestHandler = async (
     const address = await setDefaultAddress(auth, req.params.id as string);
 
     res.status(200).json({
+      success: true,
       message: "Default address updated successfully",
       data: address,
     });
