@@ -5,7 +5,6 @@ import Particles from "./Particle";
 import LoginForm from "./LoginForm";
 import Logo from "../../../components/Global/logo";
 import { BRAND } from "../hooks/brandColor";
-import { Leaf } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export function PickCartLogin() {
@@ -38,8 +37,8 @@ export function PickCartLogin() {
         <section className="hidden lg:flex flex-col justify-between p-10 xl:p-14">
           <Link to="/" className="cursor-pointer max-w-xl mx-auto w-full"> 
           <Logo
-            LogoclassName="w-5 h-5"
-            
+            LogoclassName="w-6 h-6"
+            NameclassName="text-xl"
           />
         </Link>
           <div className="flex-1 flex flex-col justify-center max-w-xl mx-auto w-full py-12">
