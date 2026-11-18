@@ -103,10 +103,11 @@ export const deleteAddressController: RequestHandler = async (
 
     const result = await deleteAddress(auth, req.params.id as string);
 
-    res.status(200).json({
+    
+
+    return res.status(200).json({
       success: true,
-      message: "Address deleted successfully",
-      data: result,
+      result,
     });
   } catch (error) {
     next(error);
