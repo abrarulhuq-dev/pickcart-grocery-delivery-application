@@ -99,6 +99,7 @@ describe("Address Controller", () => {
       expect(res.status).toHaveBeenCalledWith(201);
 
       expect(res.json).toHaveBeenCalledWith({
+        success: true,
         message: "Address created successfully",
         data: mockAddress,
       });
@@ -130,6 +131,8 @@ describe("Address Controller", () => {
       expect(res.status).toHaveBeenCalledWith(200);
 
       expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Addresses fetched successfully",
         data: addresses,
       });
 
@@ -142,6 +145,8 @@ describe("Address Controller", () => {
       await getAddressesController(req, res, next);
 
       expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Addresses fetched successfully",
         data: [],
       });
     });
@@ -168,6 +173,8 @@ describe("Address Controller", () => {
       expect(res.status).toHaveBeenCalledWith(200);
 
       expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Address fetched successfully",
         data: mockAddress,
       });
 
@@ -208,6 +215,7 @@ describe("Address Controller", () => {
       expect(res.status).toHaveBeenCalledWith(200);
 
       expect(res.json).toHaveBeenCalledWith({
+        success: true,
         message: "Address updated successfully",
         data: updatedAddress,
       });
@@ -240,7 +248,10 @@ describe("Address Controller", () => {
 
       expect(res.status).toHaveBeenCalledWith(200);
 
-      expect(res.json).toHaveBeenCalledWith(result);
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        result,
+      });
 
       expect(next).not.toHaveBeenCalled();
     });
