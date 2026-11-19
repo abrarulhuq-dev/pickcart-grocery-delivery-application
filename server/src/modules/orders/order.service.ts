@@ -1,4 +1,3 @@
-
 import { randomUUID } from "node:crypto";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
@@ -28,10 +27,7 @@ function generateOrderNumber(): string {
   return `PC-${timestamp}-${random}`;
 }
 
-export async function createOrder(
-  userId: string,
-  input: CreateOrderInput,
-) {
+export async function createOrder(userId: string, input: CreateOrderInput) {
   try {
     return await prisma.$transaction(
       async (tx) => {
@@ -196,25 +192,20 @@ export async function createOrder(
         });
 
         // 6. Reserve inventory atomically.
-        for (const item of validatedItems) {
-          const reservation = await tx.inventory.updateMany({
-            where: {
-              id: item.inventoryId,
-              quantity: {
-                gte: item.quantity,
-              },
-              reservedQuantity: {
-                lte: new Prisma.Decimal(0) as unknown as number,
-              },
-            },
-            data: {
-              reservedQuantity: {
-                increment: item.quantity,
-              },
-            },
-          });
 
-          if (reservation.count === 0) {
+        for (const item of validatedItems) {
+          const reservedRows = await tx.$queryRaw<{ id: string }[]>`
+    UPDATE "inventory"
+    SET
+      "reservedQuantity" = "reservedQuantity" + ${item.quantity},
+      "updatedAt" = NOW()
+    WHERE
+      "id" = ${item.inventoryId}::uuid
+      AND "quantity" - "reservedQuantity" >= ${item.quantity}
+    RETURNING "id"
+  `;
+
+          if (reservedRows.length === 0) {
             throw new OrderServiceError(
               `Stock changed for ${item.productName}. Please review your cart`,
               409,
