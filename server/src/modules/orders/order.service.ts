@@ -1,0 +1,266 @@
+
+import { randomUUID } from "node:crypto";
+import { Prisma } from "../../../generated/prisma/client.js";
+import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
+import type { CreateOrderInput } from "./order.validation.js";
+
+export class OrderServiceError extends AppError {
+  constructor(message: string, statusCode: number) {
+    super(message, statusCode);
+    this.name = "OrderServiceError";
+  }
+}
+
+function isPrismaErrorCode(error: unknown, code: string): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === code
+  );
+}
+
+function generateOrderNumber(): string {
+  const timestamp = Date.now().toString(36).toUpperCase();
+  const random = randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
+
+  return `PC-${timestamp}-${random}`;
+}
+
+export async function createOrder(
+  userId: string,
+  input: CreateOrderInput,
+) {
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        // 1. Verify address ownership.
+        const address = await tx.address.findFirst({
+          where: {
+            id: input.addressId,
+            userId,
+          },
+        });
+
+        if (!address) {
+          throw new OrderServiceError("Delivery address not found", 404);
+        }
+
+        // 2. Fetch the current cart and its products.
+        const cart = await tx.cart.findUnique({
+          where: { userId },
+          select: {
+            id: true,
+            items: {
+              orderBy: { createdAt: "asc" },
+              select: {
+                id: true,
+                quantity: true,
+                product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    sku: true,
+                    price: true,
+                    unitValue: true,
+                    unit: true,
+                    status: true,
+                    inventory: {
+                      select: {
+                        id: true,
+                        quantity: true,
+                        reservedQuantity: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
+
+        if (!cart || cart.items.length === 0) {
+          throw new OrderServiceError("Your cart is empty", 400);
+        }
+
+        // 3. Validate products and calculate current prices.
+        let subtotal = new Prisma.Decimal(0);
+
+        const validatedItems = cart.items.map((item) => {
+          const product = item.product;
+
+          if (product.status !== "ACTIVE") {
+            throw new OrderServiceError(
+              `${product.name} is no longer available`,
+              409,
+            );
+          }
+
+          if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+            throw new OrderServiceError(
+              `Invalid quantity for ${product.name}`,
+              400,
+            );
+          }
+
+          const inventory = product.inventory;
+
+          const availableQuantity = inventory
+            ? inventory.quantity - inventory.reservedQuantity
+            : 0;
+
+          if (!inventory || availableQuantity < item.quantity) {
+            throw new OrderServiceError(
+              `${product.name} has only ${availableQuantity} units available`,
+              409,
+            );
+          }
+
+          const lineTotal = product.price.mul(item.quantity);
+
+          subtotal = subtotal.add(lineTotal);
+
+          return {
+            productId: product.id,
+            inventoryId: inventory.id,
+            productName: product.name,
+            productSku: product.sku,
+            unitValue: product.unitValue,
+            unit: product.unit,
+            quantity: item.quantity,
+            unitPrice: product.price,
+            lineTotal,
+          };
+        });
+
+        // 4. Initial pricing rules.
+        const discountAmount = new Prisma.Decimal(0);
+        const deliveryFee = new Prisma.Decimal(0);
+        const taxAmount = new Prisma.Decimal(0);
+
+        const total = subtotal
+          .sub(discountAmount)
+          .add(deliveryFee)
+          .add(taxAmount);
+
+        // 5. Create the order.
+        const order = await tx.order.create({
+          data: {
+            orderNumber: generateOrderNumber(),
+            userId,
+            status: "PLACED",
+            paymentMethod: input.paymentMethod,
+            paymentStatus: "PENDING",
+
+            subtotal,
+            discountAmount,
+            deliveryFee,
+            taxAmount,
+            total,
+            currency: "INR",
+
+            addressId: address.id,
+
+            recipientName: address.recipientName,
+            phone: address.phone,
+            addressLine1: address.addressLine1,
+            addressLine2: address.addressLine2,
+            city: address.city,
+            state: address.state,
+            postalCode: address.postalCode,
+            country: address.country,
+
+            items: {
+              create: validatedItems.map((item) => ({
+                productId: item.productId,
+                productName: item.productName,
+                productSku: item.productSku,
+                unitValue: item.unitValue,
+                unit: item.unit,
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+                lineTotal: item.lineTotal,
+              })),
+            },
+
+            statusHistory: {
+              create: {
+                fromStatus: null,
+                toStatus: "PLACED",
+                reason: "Order placed",
+                changedByUserId: userId,
+              },
+            },
+          },
+        });
+
+        // 6. Reserve inventory atomically.
+        for (const item of validatedItems) {
+          const reservation = await tx.inventory.updateMany({
+            where: {
+              id: item.inventoryId,
+              quantity: {
+                gte: item.quantity,
+              },
+              reservedQuantity: {
+                lte: new Prisma.Decimal(0) as unknown as number,
+              },
+            },
+            data: {
+              reservedQuantity: {
+                increment: item.quantity,
+              },
+            },
+          });
+
+          if (reservation.count === 0) {
+            throw new OrderServiceError(
+              `Stock changed for ${item.productName}. Please review your cart`,
+              409,
+            );
+          }
+
+          await tx.inventoryMovement.create({
+            data: {
+              inventoryId: item.inventoryId,
+              type: "RESERVATION",
+              quantityChange: 0,
+              reservedChange: item.quantity,
+              note: `Stock reserved for order ${order.orderNumber}`,
+              orderId: order.id,
+            },
+          });
+        }
+
+        // 7. Clear the purchased cart items.
+        await tx.cartItem.deleteMany({
+          where: {
+            cartId: cart.id,
+            id: {
+              in: cart.items.map((item) => item.id),
+            },
+          },
+        });
+
+        return order;
+      },
+      {
+        isolationLevel: "Serializable",
+      },
+    );
+  } catch (error) {
+    if (error instanceof OrderServiceError) {
+      throw error;
+    }
+
+    if (isPrismaErrorCode(error, "P2034")) {
+      throw new OrderServiceError(
+        "Order information changed. Please try again",
+        409,
+      );
+    }
+
+    throw error;
+  }
+}
