@@ -1,0 +1,615 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  addressFindFirst: vi.fn(),
+  cartFindUnique: vi.fn(),
+  orderCreate: vi.fn(),
+  queryRaw: vi.fn(),
+  inventoryMovementCreate: vi.fn(),
+  cartItemDeleteMany: vi.fn(),
+  transaction: vi.fn(),
+}));
+
+vi.mock("../../lib/prisma.js", () => ({
+  prisma: {
+    $transaction: mocks.transaction,
+  },
+}));
+
+import { createOrder, OrderServiceError } from "./order.service.js";
+import { Prisma } from "../../../generated/prisma/client.js";
+
+describe("Order service", () => {
+  const userId = "550e8400-e29b-41d4-a716-446655440000";
+  const addressId = "650e8400-e29b-41d4-a716-446655440000";
+  const productId = "850e8400-e29b-41d4-a716-446655440000";
+  const inventoryId = "950e8400-e29b-41d4-a716-446655440000";
+  const cartId = "a50e8400-e29b-41d4-a716-446655440000";
+  const cartItemId = "b50e8400-e29b-41d4-a716-446655440000";
+  const orderId = "c50e8400-e29b-41d4-a716-446655440000";
+
+  const address = {
+    id: addressId,
+    userId,
+    label: "Home",
+    recipientName: "Test Customer",
+    phone: "9876543210",
+    addressLine1: "Street 1",
+    addressLine2: null,
+    city: "Kochi",
+    state: "Kerala",
+    postalCode: "682001",
+    country: "India",
+  };
+
+  const createCartItem = (overrides = {}) => ({
+    id: cartItemId,
+    quantity: 2,
+    product: {
+      id: productId,
+      name: "Organic Apples",
+      sku: "APPLE-001",
+      price: new Prisma.Decimal("100.00"),
+      unitValue: new Prisma.Decimal("1.000"),
+      unit: "KG",
+      status: "ACTIVE",
+      inventory: {
+        id: inventoryId,
+        quantity: 20,
+        reservedQuantity: 5,
+      },
+    },
+    ...overrides,
+  });
+
+  const createdOrder = {
+    id: orderId,
+    orderNumber: "PC-TEST-ORDER",
+    userId,
+    status: "PLACED",
+    paymentMethod: "COD",
+    paymentStatus: "PENDING",
+    subtotal: new Prisma.Decimal("200.00"),
+    discountAmount: new Prisma.Decimal("0.00"),
+    deliveryFee: new Prisma.Decimal("0.00"),
+    taxAmount: new Prisma.Decimal("0.00"),
+    total: new Prisma.Decimal("200.00"),
+    currency: "INR",
+  };
+
+  const transactionClient = {
+    address: {
+      findFirst: mocks.addressFindFirst,
+    },
+    cart: {
+      findUnique: mocks.cartFindUnique,
+    },
+    order: {
+      create: mocks.orderCreate,
+    },
+    $queryRaw: mocks.queryRaw,
+    inventoryMovement: {
+      create: mocks.inventoryMovementCreate,
+    },
+    cartItem: {
+      deleteMany: mocks.cartItemDeleteMany,
+    },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    mocks.transaction.mockImplementation(async (callback) =>
+      callback(transactionClient),
+    );
+
+    mocks.addressFindFirst.mockResolvedValue(address);
+
+    mocks.cartFindUnique.mockResolvedValue({
+      id: cartId,
+      items: [createCartItem()],
+    });
+
+    mocks.orderCreate.mockResolvedValue(createdOrder);
+
+    mocks.queryRaw.mockResolvedValue([{ id: inventoryId }]);
+
+    mocks.inventoryMovementCreate.mockResolvedValue({
+      id: "d50e8400-e29b-41d4-a716-446655440000",
+    });
+
+    mocks.cartItemDeleteMany.mockResolvedValue({ count: 1 });
+  });
+
+  describe("createOrder", () => {
+    it("should create a COD order successfully", async () => {
+      const result = await createOrder(userId, {
+        addressId,
+        paymentMethod: "COD",
+      });
+
+      expect(result).toEqual(createdOrder);
+
+      expect(mocks.addressFindFirst).toHaveBeenCalledWith({
+        where: {
+          id: addressId,
+          userId,
+        },
+      });
+
+      expect(mocks.cartFindUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId },
+        }),
+      );
+
+      expect(mocks.orderCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId,
+            status: "PLACED",
+            paymentMethod: "COD",
+            paymentStatus: "PENDING",
+            subtotal: expect.any(Prisma.Decimal),
+            total: expect.any(Prisma.Decimal),
+            currency: "INR",
+            addressId,
+          }),
+        }),
+      );
+
+      expect(mocks.queryRaw).toHaveBeenCalledTimes(1);
+      expect(mocks.inventoryMovementCreate).toHaveBeenCalledTimes(1);
+      expect(mocks.cartItemDeleteMany).toHaveBeenCalledTimes(1);
+    });
+
+    it("should create an ONLINE order with pending payment status", async () => {
+      await createOrder(userId, {
+        addressId,
+        paymentMethod: "ONLINE",
+      });
+
+      expect(mocks.orderCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            paymentMethod: "ONLINE",
+            paymentStatus: "PENDING",
+          }),
+        }),
+      );
+    });
+
+    it("should calculate the order subtotal from database prices", async () => {
+      mocks.cartFindUnique.mockResolvedValue({
+        id: cartId,
+        items: [
+          createCartItem(),
+          createCartItem({
+            id: "b50e8400-e29b-41d4-a716-446655440001",
+            quantity: 3,
+            product: {
+              id: "850e8400-e29b-41d4-a716-446655440001",
+              name: "Fresh Milk",
+              sku: "MILK-001",
+              price: new Prisma.Decimal("50.00"),
+              unitValue: new Prisma.Decimal("1.000"),
+              unit: "L",
+              status: "ACTIVE",
+              inventory: {
+                id: "950e8400-e29b-41d4-a716-446655440001",
+                quantity: 30,
+                reservedQuantity: 10,
+              },
+            },
+          }),
+        ],
+      });
+
+      mocks.orderCreate.mockImplementation(async ({ data }) => ({
+        ...createdOrder,
+        ...data,
+      }));
+
+      await createOrder(userId, {
+        addressId,
+        paymentMethod: "COD",
+      });
+
+      const orderData = mocks.orderCreate.mock.calls[0][0].data;
+
+      expect(orderData.subtotal.toFixed(2)).toBe("350.00");
+      expect(orderData.total.toFixed(2)).toBe("350.00");
+
+      expect(orderData.items.create).toHaveLength(2);
+    });
+
+    it("should save product snapshots in order items", async () => {
+      mocks.orderCreate.mockImplementation(async ({ data }) => ({
+        ...createdOrder,
+        ...data,
+      }));
+
+      await createOrder(userId, {
+        addressId,
+        paymentMethod: "COD",
+      });
+
+      const orderData = mocks.orderCreate.mock.calls[0][0].data;
+      const orderItem = orderData.items.create[0];
+
+      expect(orderItem).toMatchObject({
+        productId,
+        productName: "Organic Apples",
+        productSku: "APPLE-001",
+        quantity: 2,
+        unit: "KG",
+      });
+
+      expect(orderItem.unitPrice.toFixed(2)).toBe("100.00");
+      expect(orderItem.lineTotal.toFixed(2)).toBe("200.00");
+    });
+
+    it("should create initial order status history", async () => {
+      mocks.orderCreate.mockImplementation(async ({ data }) => ({
+        ...createdOrder,
+        ...data,
+      }));
+
+      await createOrder(userId, {
+        addressId,
+        paymentMethod: "COD",
+      });
+
+      const orderData = mocks.orderCreate.mock.calls[0][0].data;
+
+      expect(orderData.statusHistory.create).toEqual({
+        fromStatus: null,
+        toStatus: "PLACED",
+        reason: "Order placed",
+        changedByUserId: userId,
+      });
+    });
+
+    it("should copy the delivery address into the order snapshot", async () => {
+      mocks.orderCreate.mockImplementation(async ({ data }) => ({
+        ...createdOrder,
+        ...data,
+      }));
+
+      await createOrder(userId, {
+        addressId,
+        paymentMethod: "COD",
+      });
+
+      const orderData = mocks.orderCreate.mock.calls[0][0].data;
+
+      expect(orderData).toMatchObject({
+        recipientName: address.recipientName,
+        phone: address.phone,
+        addressLine1: address.addressLine1,
+        addressLine2: address.addressLine2,
+        city: address.city,
+        state: address.state,
+        postalCode: address.postalCode,
+        country: address.country,
+      });
+    });
+
+    it("should reject when the delivery address does not exist", async () => {
+      mocks.addressFindFirst.mockResolvedValue(null);
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toMatchObject({
+        message: "Delivery address not found",
+        statusCode: 404,
+      });
+
+      expect(mocks.cartFindUnique).not.toHaveBeenCalled();
+      expect(mocks.orderCreate).not.toHaveBeenCalled();
+    });
+
+    it("should reject when the customer does not have a cart", async () => {
+      mocks.cartFindUnique.mockResolvedValue(null);
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toMatchObject({
+        message: "Your cart is empty",
+        statusCode: 400,
+      });
+
+      expect(mocks.orderCreate).not.toHaveBeenCalled();
+    });
+
+    it("should reject when the cart is empty", async () => {
+      mocks.cartFindUnique.mockResolvedValue({
+        id: cartId,
+        items: [],
+      });
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toMatchObject({
+        message: "Your cart is empty",
+        statusCode: 400,
+      });
+    });
+
+    it("should reject when a product is inactive", async () => {
+      mocks.cartFindUnique.mockResolvedValue({
+        id: cartId,
+        items: [
+          createCartItem({
+            product: {
+              id: productId,
+              name: "Organic Apples",
+              sku: "APPLE-001",
+              price: new Prisma.Decimal("100.00"),
+              unitValue: new Prisma.Decimal("1.000"),
+              unit: "KG",
+              status: "ARCHIVED",
+              inventory: {
+                id: inventoryId,
+                quantity: 20,
+                reservedQuantity: 5,
+              },
+            },
+          }),
+        ],
+      });
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toMatchObject({
+        message: "Organic Apples is no longer available",
+        statusCode: 409,
+      });
+
+      expect(mocks.orderCreate).not.toHaveBeenCalled();
+    });
+
+    it("should reject an invalid cart quantity", async () => {
+      mocks.cartFindUnique.mockResolvedValue({
+        id: cartId,
+        items: [
+          createCartItem({
+            quantity: 0,
+          }),
+        ],
+      });
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toMatchObject({
+        message: "Invalid quantity for Organic Apples",
+        statusCode: 400,
+      });
+
+      expect(mocks.orderCreate).not.toHaveBeenCalled();
+    });
+
+    it("should reject when the initial stock check fails", async () => {
+      mocks.cartFindUnique.mockResolvedValue({
+        id: cartId,
+        items: [
+          createCartItem({
+            quantity: 10,
+            product: {
+              id: productId,
+              name: "Organic Apples",
+              sku: "APPLE-001",
+              price: new Prisma.Decimal("100.00"),
+              unitValue: new Prisma.Decimal("1.000"),
+              unit: "KG",
+              status: "ACTIVE",
+              inventory: {
+                id: inventoryId,
+                quantity: 12,
+                reservedQuantity: 5,
+              },
+            },
+          }),
+        ],
+      });
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toMatchObject({
+        message: "Organic Apples has only 7 units available",
+        statusCode: 409,
+      });
+
+      expect(mocks.orderCreate).not.toHaveBeenCalled();
+    });
+
+    it("should reject when inventory is missing", async () => {
+      mocks.cartFindUnique.mockResolvedValue({
+        id: cartId,
+        items: [
+          createCartItem({
+            product: {
+              id: productId,
+              name: "Organic Apples",
+              sku: "APPLE-001",
+              price: new Prisma.Decimal("100.00"),
+              unitValue: new Prisma.Decimal("1.000"),
+              unit: "KG",
+              status: "ACTIVE",
+              inventory: null,
+            },
+          }),
+        ],
+      });
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toMatchObject({
+        message: "Organic Apples has only 0 units available",
+        statusCode: 409,
+      });
+    });
+
+    it("should reject when the atomic stock reservation fails", async () => {
+      mocks.queryRaw.mockResolvedValue([]);
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toMatchObject({
+        message: "Stock changed for Organic Apples. Please review your cart",
+        statusCode: 409,
+      });
+
+      expect(mocks.orderCreate).toHaveBeenCalled();
+      expect(mocks.inventoryMovementCreate).not.toHaveBeenCalled();
+      expect(mocks.cartItemDeleteMany).not.toHaveBeenCalled();
+    });
+
+    it("should create an inventory movement for each reserved item", async () => {
+      mocks.cartFindUnique.mockResolvedValue({
+        id: cartId,
+        items: [
+          createCartItem(),
+          createCartItem({
+            id: "b50e8400-e29b-41d4-a716-446655440001",
+            product: {
+              id: "850e8400-e29b-41d4-a716-446655440001",
+              name: "Fresh Milk",
+              sku: "MILK-001",
+              price: new Prisma.Decimal("50.00"),
+              unitValue: new Prisma.Decimal("1.000"),
+              unit: "L",
+              status: "ACTIVE",
+              inventory: {
+                id: "950e8400-e29b-41d4-a716-446655440001",
+                quantity: 30,
+                reservedQuantity: 10,
+              },
+            },
+          }),
+        ],
+      });
+
+      await createOrder(userId, {
+        addressId,
+        paymentMethod: "COD",
+      });
+
+      expect(mocks.queryRaw).toHaveBeenCalledTimes(2);
+      expect(mocks.inventoryMovementCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it("should record the correct inventory reservation movement", async () => {
+      await createOrder(userId, {
+        addressId,
+        paymentMethod: "COD",
+      });
+
+      expect(mocks.inventoryMovementCreate).toHaveBeenCalledWith({
+        data: {
+          inventoryId,
+          type: "RESERVATION",
+          quantityChange: 0,
+          reservedChange: 2,
+          note: expect.stringContaining("PC-"),
+          orderId,
+        },
+      });
+    });
+
+    it("should clear only the purchased cart items", async () => {
+      await createOrder(userId, {
+        addressId,
+        paymentMethod: "COD",
+      });
+
+      expect(mocks.cartItemDeleteMany).toHaveBeenCalledWith({
+        where: {
+          cartId,
+          id: {
+            in: [cartItemId],
+          },
+        },
+      });
+    });
+
+    it("should translate Prisma transaction conflicts into a 409 error", async () => {
+      const prismaError = Object.assign(new Error("Transaction conflict"), {
+        code: "P2034",
+      });
+
+      mocks.transaction.mockRejectedValue(prismaError);
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toMatchObject({
+        message: "Order information changed. Please try again",
+        statusCode: 409,
+      });
+    });
+
+    it("should rethrow unexpected database errors", async () => {
+      const databaseError = new Error("Database connection failed");
+
+      mocks.transaction.mockRejectedValue(databaseError);
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toThrow("Database connection failed");
+    });
+
+    it("should use a Serializable transaction", async () => {
+      await createOrder(userId, {
+        addressId,
+        paymentMethod: "COD",
+      });
+
+      expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), {
+        isolationLevel: "Serializable",
+      });
+    });
+
+    it("should propagate OrderServiceError without changing it", async () => {
+      const serviceError = new OrderServiceError("Custom order error", 422);
+
+      mocks.transaction.mockRejectedValue(serviceError);
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toBe(serviceError);
+    });
+  });
+});
