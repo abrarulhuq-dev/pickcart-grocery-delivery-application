@@ -123,7 +123,7 @@ export const setDefaultAddressController: RequestHandler = async (
     const auth = res.locals.auth.userId;
     const address = await setDefaultAddress(auth, req.params.id as string);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Default address updated successfully",
       data: address,
