@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createOrderSchema, listOrdersSchema, orderIdParamSchema } from "./order.validation.js";
+import {
+  cancelOrderSchema,
+  createOrderSchema,
+  listOrdersSchema,
+  orderIdParamSchema,
+} from "./order.validation.js";
 
 describe("Order Validation", () => {
   describe("createOrderSchema", () => {
@@ -95,6 +100,58 @@ describe("Order Validation", () => {
       const result = orderIdParamSchema.safeParse({
         orderId: "invalid-id",
       });
+
+      expect(result.success).toBe(false);
+    });
+  });
+
+  describe("cancelOrderSchema", () => {
+    it("should accept a valid cancellation reason", () => {
+      const result = cancelOrderSchema.safeParse({
+        reason: "Ordered by mistake",
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it("should trim whitespace from the reason", () => {
+      const result = cancelOrderSchema.safeParse({
+        reason: "  Ordered by mistake  ",
+      });
+
+      expect(result.success).toBe(true);
+
+      if (result.success) {
+        expect(result.data.reason).toBe("Ordered by mistake");
+      }
+    });
+
+    it("should reject a reason shorter than 3 characters", () => {
+      const result = cancelOrderSchema.safeParse({
+        reason: "No",
+      });
+
+      expect(result.success).toBe(false);
+    });
+
+    it("should reject an empty reason", () => {
+      const result = cancelOrderSchema.safeParse({
+        reason: "",
+      });
+
+      expect(result.success).toBe(false);
+    });
+
+    it("should reject a reason longer than 500 characters", () => {
+      const result = cancelOrderSchema.safeParse({
+        reason: "a".repeat(501),
+      });
+
+      expect(result.success).toBe(false);
+    });
+
+    it("should reject a missing reason", () => {
+      const result = cancelOrderSchema.safeParse({});
 
       expect(result.success).toBe(false);
     });
