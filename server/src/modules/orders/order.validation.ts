@@ -1,4 +1,3 @@
-
 import z from "zod";
 
 export const orderIdSchema = z.object({
@@ -19,8 +18,15 @@ export const cancelOrderSchema = z.object({
 });
 
 export const listOrdersSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(50).default(10),
+  page: z.coerce.number().int().min(1, "Page must be at least 1").default(1),
+
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1, "Limit must be at least 1")
+    .max(50, "Limit cannot exceed 50")
+    .default(10),
+
   status: z
     .enum([
       "PLACED",
@@ -33,6 +39,7 @@ export const listOrdersSchema = z.object({
     ])
     .optional(),
 });
+
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;
