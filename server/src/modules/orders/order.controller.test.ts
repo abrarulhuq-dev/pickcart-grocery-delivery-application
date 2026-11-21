@@ -1,16 +1,17 @@
-
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Request, Response, NextFunction } from "express";
 
 const mocks = vi.hoisted(() => ({
   createOrder: vi.fn(),
+  getCustomerOrders: vi.fn(),
 }));
 
 vi.mock("./order.service.js", () => ({
   createOrder: mocks.createOrder,
+  getCustomerOrders: mocks.getCustomerOrders,
 }));
 
-import { createOrderController } from "./order.controller.js";
+import { createOrderController, getCustomerOrdersController } from "./order.controller.js";
 
 describe("Order controller", () => {
   const userId = "550e8400-e29b-41d4-a716-446655440000";
@@ -63,11 +64,7 @@ describe("Order controller", () => {
 
   describe("createOrderController", () => {
     it("should create an order and return status 201", async () => {
-      await createOrderController(
-        req as Request,
-        res as Response,
-        next,
-      );
+      await createOrderController(req as Request, res as Response, next);
 
       expect(mocks.createOrder).toHaveBeenCalledWith(userId, {
         addressId,
@@ -90,11 +87,7 @@ describe("Order controller", () => {
 
       mocks.createOrder.mockRejectedValue(error);
 
-      await createOrderController(
-        req as Request,
-        res as Response,
-        next,
-      );
+      await createOrderController(req as Request, res as Response, next);
 
       expect(next).toHaveBeenCalledWith(error);
       expect(res.status).not.toHaveBeenCalled();
@@ -109,19 +102,12 @@ describe("Order controller", () => {
         role: "CUSTOMER",
       };
 
-      await createOrderController(
-        req as Request,
-        res as Response,
-        next,
-      );
+      await createOrderController(req as Request, res as Response, next);
 
-      expect(mocks.createOrder).toHaveBeenCalledWith(
-        anotherUserId,
-        {
-          addressId,
-          paymentMethod: "COD",
-        },
-      );
+      expect(mocks.createOrder).toHaveBeenCalledWith(anotherUserId, {
+        addressId,
+        paymentMethod: "COD",
+      });
     });
 
     it("should forward ONLINE order errors to the error handler", async () => {
@@ -134,16 +120,87 @@ describe("Order controller", () => {
 
       mocks.createOrder.mockRejectedValue(error);
 
-      await createOrderController(
-        req as Request,
-        res as Response,
-        next,
-      );
+      await createOrderController(req as Request, res as Response, next);
 
       expect(mocks.createOrder).toHaveBeenCalledWith(userId, {
         addressId,
         paymentMethod: "ONLINE",
       });
+
+      expect(next).toHaveBeenCalledWith(error);
+    });
+  });
+
+  describe("getCustomerOrdersController", () => {
+    const userId = "customer-uuid";
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+
+      res.locals = {
+        auth: { userId, role: "CUSTOMER" },
+      };
+    });
+
+    it("should return the customer's orders", async () => {
+      const result = {
+        orders: [{ id: "order-1", orderNumber: "PC-001" }],
+        pagination: {
+          page: 1,
+          limit: 10,
+          totalOrders: 1,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPreviousPage: false,
+        },
+      };
+
+      mocks.getCustomerOrders.mockResolvedValue(result);
+
+      req.query = {};
+
+      await getCustomerOrdersController(req as Request, res as Response, next);
+
+      expect(mocks.getCustomerOrders).toHaveBeenCalledWith(userId, {});
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Orders fetched successfully",
+        data: result,
+      });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should pass pagination and status filters to the service", async () => {
+      mocks.getCustomerOrders.mockResolvedValue({
+        orders: [],
+        pagination: {},
+      });
+
+      req.query = {
+        page: "2",
+        limit: "5",
+        status: "PLACED",
+      };
+
+      await getCustomerOrdersController(req as Request, res as Response, next);
+
+      expect(mocks.getCustomerOrders).toHaveBeenCalledWith(userId, {
+        page: "2",
+        limit: "5",
+        status: "PLACED",
+      });
+    });
+
+    it("should forward service errors to next", async () => {
+      const error = new Error("Database connection failed");
+
+      mocks.getCustomerOrders.mockRejectedValue(error);
+
+      req.query = {};
+
+      await getCustomerOrdersController(req as Request, res as Response, next);
 
       expect(next).toHaveBeenCalledWith(error);
     });
