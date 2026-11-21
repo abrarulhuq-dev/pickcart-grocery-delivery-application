@@ -4,14 +4,20 @@ import type { Request, Response, NextFunction } from "express";
 const mocks = vi.hoisted(() => ({
   createOrder: vi.fn(),
   getCustomerOrders: vi.fn(),
+  getCustomerOrderDetails: vi.fn(),
 }));
 
 vi.mock("./order.service.js", () => ({
   createOrder: mocks.createOrder,
   getCustomerOrders: mocks.getCustomerOrders,
+  getCustomerOrderDetails: mocks.getCustomerOrderDetails,
 }));
 
-import { createOrderController, getCustomerOrdersController } from "./order.controller.js";
+import {
+  createOrderController,
+  getCustomerOrderDetailsController,
+  getCustomerOrdersController,
+} from "./order.controller.js";
 
 describe("Order controller", () => {
   const userId = "550e8400-e29b-41d4-a716-446655440000";
@@ -201,6 +207,71 @@ describe("Order controller", () => {
       req.query = {};
 
       await getCustomerOrdersController(req as Request, res as Response, next);
+
+      expect(next).toHaveBeenCalledWith(error);
+    });
+  });
+
+  describe("getCustomerOrderDetailsController", () => {
+    const userId = "customer-uuid";
+    const orderId = "order-uuid";
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+
+      req.params = { orderId };
+
+      res.locals = {
+        auth: { userId, role: "CUSTOMER" },
+      };
+    });
+
+    it("should return the customer's order details", async () => {
+      const order = {
+        id: orderId,
+        orderNumber: "PC-001",
+        status: "PLACED",
+        items: [
+          {
+            productName: "Fresh Apples",
+            quantity: 2,
+            product: {
+              images: [
+                {
+                  url: "https://example.com/apple.jpg",
+                  altText: "Fresh apples",
+                },
+              ],
+            },
+          },
+        ],
+        statusHistory: [],
+      };
+
+      mocks.getCustomerOrderDetails.mockResolvedValue(order);
+
+      await getCustomerOrderDetailsController(req as Request, res as Response, next);
+
+      expect(mocks.getCustomerOrderDetails).toHaveBeenCalledWith(
+        userId,
+        orderId,
+      );
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        data: order,
+      });
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should forward service errors to next", async () => {
+      const error = new Error("Order not found");
+
+      mocks.getCustomerOrderDetails.mockRejectedValue(error);
+
+      await getCustomerOrderDetailsController(req as Request, res as Response, next);
 
       expect(next).toHaveBeenCalledWith(error);
     });
