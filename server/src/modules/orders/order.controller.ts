@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction, RequestHandler } from "express";
-import { createOrder, getCustomerOrders } from "./order.service.js";
+import { createOrder, getCustomerOrderDetails, getCustomerOrders } from "./order.service.js";
 import type { CreateOrderInput, ListOrdersInput } from "./order.validation.js";
 
 export const createOrderController: RequestHandler = async (req, res, next) => {
@@ -35,6 +35,26 @@ export const getCustomerOrdersController: RequestHandler = async (
       success: true,
       message: "Orders fetched successfully",
       data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getCustomerOrderDetailsController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const userId = res.locals.auth.userId;
+    const { orderId } = req.params;
+
+    const order = await getCustomerOrderDetails(userId, orderId as string);
+
+    res.status(200).json({
+      success: true,
+      data: order,
     });
   } catch (error) {
     next(error);
