@@ -72,6 +72,9 @@ export const getAdminOrdersController: RequestHandler = async (
   res,
   next,
 ) => {
+
+  console.log(req.query);
+
   try {
     const result = await getAdminOrders(
       req.query as unknown as ListOrdersInput,

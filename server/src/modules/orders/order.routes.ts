@@ -26,18 +26,20 @@ router.get(
 );
 
 router.get(
-  "/:orderId",
-  authenticate,
-  validateRequest(orderIdParamSchema, "params"),
-  getCustomerOrderDetailsController,
-);
-
-router.get(
   "/admin",
   authenticate,
   authorizeRoles("ADMIN"),
   validateRequest(listOrdersSchema, "query"),
   getAdminOrdersController,
 );
+
+router.get(
+  "/:orderId",
+  authenticate,
+  validateRequest(orderIdParamSchema, "params"),
+  getCustomerOrderDetailsController,
+);
+
+
 
 export default router;

@@ -17,6 +17,11 @@ describe("Order integration", () => {
   const customerEmail = `order-customer-${randomUUID()}@test.com`;
   const password = "TestPassword123!";
 
+  const adminEmail = `admin-order-${randomUUID()}@test.com`;
+
+  let adminToken: string;
+  let adminId: string;
+
   let customerToken: string;
   let customerId: string;
 
@@ -55,7 +60,7 @@ describe("Order integration", () => {
     await prisma.order.deleteMany({
       where: {
         userId: {
-          in: [customerId, anotherCustomerId],
+          in: [customerId, anotherCustomerId, adminId],
         },
       },
     });
@@ -159,6 +164,41 @@ describe("Order integration", () => {
     });
 
     anotherCustomerId = anotherCustomer.id;
+
+    // Register admin test account.
+    await request(app)
+      .post("/api/auth/register")
+      .send({
+        name: "Order Test Admin",
+        email: adminEmail,
+        password,
+      })
+      .expect(201);
+
+    // Retrieve admin ID.
+    const admin = await prisma.user.findUniqueOrThrow({
+      where: { email: adminEmail },
+      select: { id: true },
+    });
+
+    adminId = admin.id;
+
+    // Promote the test account directly in the database.
+    await prisma.user.update({
+      where: { id: adminId },
+      data: { role: "ADMIN" },
+    });
+
+    // Login after promotion to obtain an ADMIN access token.
+    const adminLogin = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: adminEmail,
+        password,
+      })
+      .expect(200);
+
+    adminToken = adminLogin.body.data.accessToken;
   });
 
   beforeEach(async () => {
@@ -234,13 +274,9 @@ describe("Order integration", () => {
     await cleanupTestData();
 
     await prisma.user.deleteMany({
-      where: { email: customerEmail },
-    });
-
-    await prisma.user.deleteMany({
       where: {
         email: {
-          in: [customerEmail, anotherCustomerEmail],
+          in: [customerEmail, anotherCustomerEmail, adminEmail],
         },
       },
     });
@@ -672,70 +708,451 @@ describe("Order integration", () => {
   });
 
   it("should reject an address belonging to another customer", async () => {
-  const anotherAddress = await prisma.address.create({
-    data: {
-      userId: anotherCustomerId,
-      ...addressInput,
-      recipientName: "Another Customer",
-    },
+    const anotherAddress = await prisma.address.create({
+      data: {
+        userId: anotherCustomerId,
+        ...addressInput,
+        recipientName: "Another Customer",
+      },
+    });
+
+    const response = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId: anotherAddress.id,
+        paymentMethod: "COD",
+      })
+      .expect(404);
+
+    expect(response.body.success).toBe(false);
+
+    const orders = await prisma.order.findMany({
+      where: { userId: customerId },
+    });
+
+    expect(orders).toHaveLength(0);
+
+    const inventory = await prisma.inventory.findUniqueOrThrow({
+      where: { id: inventoryId },
+    });
+
+    expect(inventory.reservedQuantity).toBe(0);
   });
 
-  const response = await request(app)
-    .post("/api/orders")
-    .set("Authorization", `Bearer ${customerToken}`)
-    .send({
-      addressId: anotherAddress.id,
-      paymentMethod: "COD",
-    })
-    .expect(404);
+  it("should reject an order when a product has no inventory record", async () => {
+    await prisma.inventory.delete({
+      where: { id: inventoryId },
+    });
 
-  expect(response.body.success).toBe(false);
+    const response = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      })
+      .expect(409);
 
-  const orders = await prisma.order.findMany({
-    where: { userId: customerId },
+    expect(response.body.success).toBe(false);
+
+    const orders = await prisma.order.findMany({
+      where: { userId: customerId },
+    });
+
+    expect(orders).toHaveLength(0);
+
+    const cartItem = await prisma.cartItem.findFirst({
+      where: { cartId },
+    });
+
+    expect(cartItem).not.toBeNull();
+
+    const movements = await prisma.inventoryMovement.findMany({
+      where: { inventoryId },
+    });
+
+    expect(movements).toHaveLength(0);
   });
 
-  expect(orders).toHaveLength(0);
+  it("should return the customer's own orders with pagination", async () => {
+    // Arrange: create an order through the real API.
+    await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      })
+      .expect(201);
 
-  const inventory = await prisma.inventory.findUniqueOrThrow({
-    where: { id: inventoryId },
+    // Retrieve the created order ID from the test database.
+    const order = await prisma.order.findFirstOrThrow({
+      where: {
+        userId: customerId,
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+      },
+    });
+
+    // Act: request the customer's order list.
+    const response = await request(app)
+      .get("/api/orders?page=1&limit=10")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(200);
+
+    // Assert: order list and pagination.
+    expect(response.body.data.orders).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: order.id,
+          orderNumber: order.orderNumber,
+          status: "PLACED",
+        }),
+      ]),
+    );
+
+    expect(response.body.data.pagination).toEqual(
+      expect.objectContaining({
+        page: 1,
+        limit: 10,
+        totalOrders: 1,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      }),
+    );
   });
 
-  expect(inventory.reservedQuantity).toBe(0);
-});
+  it("should filter customer orders by status", async () => {
+    await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      })
+      .expect(201);
 
-it("should reject an order when a product has no inventory record", async () => {
-  await prisma.inventory.delete({
-    where: { id: inventoryId },
+    // Change the created order's status for filtering purposes.
+    await prisma.order.updateMany({
+      where: { userId: customerId },
+      data: { status: "CONFIRMED" },
+    });
+
+    const placedResponse = await request(app)
+      .get("/api/orders?status=PLACED")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(200);
+
+    expect(placedResponse.body.data.orders).toHaveLength(0);
+    expect(placedResponse.body.data.pagination.totalOrders).toBe(0);
+
+    const confirmedResponse = await request(app)
+      .get("/api/orders?status=CONFIRMED")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(200);
+
+    expect(confirmedResponse.body.data.orders).toHaveLength(1);
+    expect(confirmedResponse.body.data.orders[0].status).toBe("CONFIRMED");
   });
 
-  const response = await request(app)
-    .post("/api/orders")
-    .set("Authorization", `Bearer ${customerToken}`)
-    .send({
-      addressId,
-      paymentMethod: "COD",
-    })
-    .expect(409);
+  it("should reject an invalid customer order status filter", async () => {
+    const response = await request(app)
+      .get("/api/orders?status=INVALID")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(400);
 
-  expect(response.body.success).toBe(false);
-
-  const orders = await prisma.order.findMany({
-    where: { userId: customerId },
+    expect(response.body.success).toBe(false);
   });
 
-  expect(orders).toHaveLength(0);
+  it("should reject unauthenticated customer order-list requests", async () => {
+    const response = await request(app).get("/api/orders").expect(401);
 
-  const cartItem = await prisma.cartItem.findFirst({
-    where: { cartId },
+    expect(response.body.success).toBe(false);
   });
 
-  expect(cartItem).not.toBeNull();
+  it("should return the customer's order details with items and status history", async () => {
+    // Create an order.
+    await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      })
+      .expect(201);
 
-  const movements = await prisma.inventoryMovement.findMany({
-    where: { inventoryId },
+    const order = await prisma.order.findFirstOrThrow({
+      where: { userId: customerId },
+      select: { id: true },
+    });
+
+    // Retrieve order details.
+    const response = await request(app)
+      .get(`/api/orders/${order.id}`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(200);
+
+    const orderDetails = response.body.data;
+
+    expect(orderDetails).toEqual(
+      expect.objectContaining({
+        id: order.id,
+        status: "PLACED",
+        paymentMethod: "COD",
+        paymentStatus: "PENDING",
+        recipientName: addressInput.recipientName,
+        city: addressInput.city,
+        items: expect.arrayContaining([
+          expect.objectContaining({
+            productId,
+            productName: "Integration Test Product",
+            quantity: 2,
+          }),
+        ]),
+        statusHistory: expect.arrayContaining([
+          expect.objectContaining({
+            fromStatus: null,
+            toStatus: "PLACED",
+          }),
+        ]),
+      }),
+    );
+
+    expect(orderDetails.items).toHaveLength(1);
+    expect(orderDetails.statusHistory).toHaveLength(1);
   });
 
-  expect(movements).toHaveLength(0);
-});
+  it("should not allow a customer to access another customer's order", async () => {
+    await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      })
+      .expect(201);
+
+    const order = await prisma.order.findFirstOrThrow({
+      where: { userId: customerId },
+      select: { id: true },
+    });
+
+    const response = await request(app)
+      .get(`/api/orders/${order.id}`)
+      .set("Authorization", `Bearer ${anotherCustomerToken}`)
+      .expect(404);
+
+    expect(response.body.success).toBe(false);
+  });
+
+  it("should return 404 for a nonexistent order", async () => {
+    const response = await request(app)
+      .get(`/api/orders/${randomUUID()}`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(404);
+
+    expect(response.body.success).toBe(false);
+  });
+
+  it("should reject an invalid order ID", async () => {
+    const response = await request(app)
+      .get("/api/orders/invalid-order-id")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(400);
+
+    expect(response.body.success).toBe(false);
+  });
+
+  it("should reject unauthenticated order-detail requests", async () => {
+    const response = await request(app)
+      .get(`/api/orders/${randomUUID()}`)
+      .expect(401);
+
+    expect(response.body.success).toBe(false);
+  });
+
+  it("should allow admin to view orders from multiple customers", async () => {
+    // Create an order for the first customer.
+    const firstOrderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      })
+      .expect(201);
+
+    // Create an address for the second customer.
+    const anotherAddress = await prisma.address.create({
+      data: {
+        ...addressInput,
+        userId: anotherCustomerId,
+        recipientName: "Another Order Customer",
+        isDefault: true,
+      },
+    });
+
+    // Create a cart and cart item for the second customer.
+    const anotherCart = await prisma.cart.create({
+      data: {
+        userId: anotherCustomerId,
+      },
+    });
+
+    await prisma.cartItem.create({
+      data: {
+        cartId: anotherCart.id,
+        productId,
+        quantity: 2,
+      },
+    });
+
+    // Create an order for the second customer.
+    const secondOrderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${anotherCustomerToken}`)
+      .send({
+        addressId: anotherAddress.id,
+        paymentMethod: "COD",
+      })
+      .expect(201);
+
+    // Retrieve all orders using the admin account.
+    const response = await request(app)
+      .get("/api/orders/admin")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .expect(200);
+
+
+    const orders = response.body.data.orders;
+
+    expect(orders).toHaveLength(2);
+
+    expect(orders).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          user: expect.objectContaining({
+            id: customerId,
+            email: customerEmail,
+          }),
+          _count: { items: 1 },
+        }),
+        expect.objectContaining({
+          user: expect.objectContaining({
+            id: anotherCustomerId,
+            email: anotherCustomerEmail,
+          }),
+          _count: { items: 1 },
+        }),
+      ]),
+    );
+  });
+
+  it("should reject customer access to the admin order list", async () => {
+    const response = await request(app)
+      .get("/api/orders/admin")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(403);
+
+    expect(response.body.success).toBe(false);
+  });
+
+  it("should reject unauthenticated admin order-list requests", async () => {
+    const response = await request(app).get("/api/orders/admin").expect(401);
+
+    expect(response.body.success).toBe(false);
+  });
+
+  it("should reject an invalid admin order status filter", async () => {
+    const response = await request(app)
+      .get("/api/orders/admin?status=INVALID")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .expect(400);
+
+    expect(response.body.success).toBe(false);
+  });
+
+  it("should paginate the admin order list", async () => {
+    // Create the first customer's order.
+    await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      })
+      .expect(201);
+
+    // Create the second customer's address.
+    const anotherAddress = await prisma.address.create({
+      data: {
+        ...addressInput,
+        userId: anotherCustomerId,
+        recipientName: "Another Order Customer",
+        isDefault: true,
+      },
+    });
+
+    // Create the second customer's cart.
+    const anotherCart = await prisma.cart.create({
+      data: {
+        userId: anotherCustomerId,
+      },
+    });
+
+    await prisma.cartItem.create({
+      data: {
+        cartId: anotherCart.id,
+        productId,
+        quantity: 2,
+      },
+    });
+
+    // Create the second customer's order.
+    await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${anotherCustomerToken}`)
+      .send({
+        addressId: anotherAddress.id,
+        paymentMethod: "COD",
+      })
+      .expect(201);
+
+    // Request page 1.
+    const firstPage = await request(app)
+      .get("/api/orders/admin?page=1&limit=1")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .expect(200);
+
+    expect(firstPage.body.data.orders).toHaveLength(1);
+    expect(firstPage.body.data.pagination).toEqual({
+      page: 1,
+      limit: 1,
+      totalOrders: 2,
+      totalPages: 2,
+      hasNextPage: true,
+      hasPreviousPage: false,
+    });
+
+    // Request page 2.
+    const secondPage = await request(app)
+      .get("/api/orders/admin?page=2&limit=1")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .expect(200);
+
+    expect(secondPage.body.data.orders).toHaveLength(1);
+    expect(secondPage.body.data.pagination).toEqual({
+      page: 2,
+      limit: 1,
+      totalOrders: 2,
+      totalPages: 2,
+      hasNextPage: false,
+      hasPreviousPage: true,
+    });
+  });
 });
