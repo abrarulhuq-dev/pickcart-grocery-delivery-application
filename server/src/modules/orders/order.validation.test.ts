@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createOrderSchema, listOrdersSchema } from "./order.validation.js";
+import { createOrderSchema, listOrdersSchema, orderIdParamSchema } from "./order.validation.js";
 
 describe("Order Validation", () => {
   describe("createOrderSchema", () => {
@@ -76,6 +76,24 @@ describe("Order Validation", () => {
     it("should reject non-integer pagination values", () => {
       const result = listOrdersSchema.safeParse({
         page: "1.5",
+      });
+
+      expect(result.success).toBe(false);
+    });
+  });
+
+  describe("orderIdParamSchema", () => {
+    it("should accept a valid UUID", () => {
+      const result = orderIdParamSchema.safeParse({
+        orderId: "550e8400-e29b-41d4-a716-446655440000",
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it("should reject an invalid UUID", () => {
+      const result = orderIdParamSchema.safeParse({
+        orderId: "invalid-id",
       });
 
       expect(result.success).toBe(false);

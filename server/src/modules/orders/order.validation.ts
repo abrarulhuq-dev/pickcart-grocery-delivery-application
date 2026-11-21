@@ -1,7 +1,7 @@
 import z from "zod";
 
-export const orderIdSchema = z.object({
-  id: z.string().uuid("Invalid order ID"),
+export const orderIdParamSchema = z.object({
+  orderId: z.string().uuid("Invalid order ID"),
 });
 
 export const createOrderSchema = z.object({
@@ -40,7 +40,7 @@ export const listOrdersSchema = z.object({
     .optional(),
 });
 
-
+export type OrderIdParamInput = z.infer<typeof orderIdParamSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;
 export type ListOrdersInput = z.infer<typeof listOrdersSchema>;
