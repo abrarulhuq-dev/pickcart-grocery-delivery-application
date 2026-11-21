@@ -27,6 +27,7 @@ vi.mock("../../lib/prisma.js", () => ({
 
 import {
   createOrder,
+  getAdminOrders,
   getCustomerOrderDetails,
   getCustomerOrders,
   OrderServiceError,
@@ -983,6 +984,136 @@ describe("Order service", () => {
       await expect(getCustomerOrderDetails(userId, orderId)).rejects.toThrow(
         error,
       );
+    });
+  });
+
+  describe("getAdminOrders", () => {
+    const mockOrders = [
+      {
+        id: "order-1",
+        orderNumber: "PC-001",
+        status: "PLACED",
+        paymentMethod: "COD",
+        paymentStatus: "PENDING",
+        total: new Prisma.Decimal("500.00"),
+        user: {
+          id: "customer-1",
+          name: "Customer One",
+          email: "customer1@example.com",
+        },
+        _count: {
+          items: 2,
+        },
+      },
+      {
+        id: "order-2",
+        orderNumber: "PC-002",
+        status: "DELIVERED",
+        paymentMethod: "ONLINE",
+        paymentStatus: "PAID",
+        total: new Prisma.Decimal("750.00"),
+        user: {
+          id: "customer-2",
+          name: "Customer Two",
+          email: "customer2@example.com",
+        },
+        _count: {
+          items: 3,
+        },
+      },
+    ];
+
+    const query = {
+      page: 1,
+      limit: 10,
+    };
+
+    it("should return orders from all customers", async () => {
+      mocks.orderFindMany.mockResolvedValue(mockOrders);
+      mocks.orderCount.mockResolvedValue(2);
+
+      const result = await getAdminOrders(query);
+
+      expect(mocks.orderFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {},
+          orderBy: { createdAt: "desc" },
+        }),
+      );
+
+      expect(result.orders).toEqual(mockOrders);
+      expect(result.pagination.totalOrders).toBe(2);
+    });
+
+    it("should filter orders by status", async () => {
+      mocks.orderFindMany.mockResolvedValue([mockOrders[0]]);
+      mocks.orderCount.mockResolvedValue(1);
+
+      await getAdminOrders({
+        ...query,
+        status: "PLACED",
+      });
+
+      expect(mocks.orderFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: "PLACED" },
+        }),
+      );
+
+      expect(mocks.orderCount).toHaveBeenCalledWith({
+        where: { status: "PLACED" },
+      });
+    });
+
+    it("should apply pagination", async () => {
+      mocks.orderFindMany.mockResolvedValue([]);
+      mocks.orderCount.mockResolvedValue(25);
+
+      const result = await getAdminOrders({
+        page: 2,
+        limit: 10,
+      });
+
+      expect(mocks.orderFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 10,
+          take: 10,
+        }),
+      );
+
+      expect(result.pagination).toEqual({
+        page: 2,
+        limit: 10,
+        totalOrders: 25,
+        totalPages: 3,
+        hasNextPage: true,
+        hasPreviousPage: true,
+      });
+    });
+
+    it("should return empty results when no orders exist", async () => {
+      mocks.orderFindMany.mockResolvedValue([]);
+      mocks.orderCount.mockResolvedValue(0);
+
+      const result = await getAdminOrders(query);
+
+      expect(result.orders).toEqual([]);
+      expect(result.pagination).toEqual({
+        page: 1,
+        limit: 10,
+        totalOrders: 0,
+        totalPages: 0,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      });
+    });
+
+    it("should propagate database errors", async () => {
+      const error = new Error("Database connection failed");
+
+      mocks.orderFindMany.mockRejectedValue(error);
+
+      await expect(getAdminOrders(query)).rejects.toThrow(error);
     });
   });
 });
