@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   addressFindFirst: vi.fn(),
@@ -8,15 +8,26 @@ const mocks = vi.hoisted(() => ({
   inventoryMovementCreate: vi.fn(),
   cartItemDeleteMany: vi.fn(),
   transaction: vi.fn(),
+  orderFindMany: vi.fn(),
+  orderCount: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
   prisma: {
     $transaction: mocks.transaction,
+
+    order: {
+      findMany: mocks.orderFindMany,
+      count: mocks.orderCount,
+    },
   },
 }));
 
-import { createOrder, OrderServiceError } from "./order.service.js";
+import {
+  createOrder,
+  getCustomerOrders,
+  OrderServiceError,
+} from "./order.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 
 describe("Order service", () => {
@@ -77,6 +88,35 @@ describe("Order service", () => {
     currency: "INR",
   };
 
+  const mockOrders = [
+    {
+      id: "order-1",
+      orderNumber: "PC-ORDER-001",
+      status: "PLACED",
+      paymentMethod: "COD",
+      paymentStatus: "PENDING",
+      subtotal: new Prisma.Decimal("251.00"),
+      discountAmount: new Prisma.Decimal("0.00"),
+      deliveryFee: new Prisma.Decimal("0.00"),
+      taxAmount: new Prisma.Decimal("0.00"),
+      total: new Prisma.Decimal("251.00"),
+      currency: "INR",
+      placedAt: new Date(),
+      deliveredAt: null,
+      cancelledAt: null,
+      items: [
+        {
+          id: "item-1",
+          productName: "Organic Rice",
+          productSku: "RICE-001",
+          quantity: 2,
+          unitPrice: new Prisma.Decimal("125.50"),
+          lineTotal: new Prisma.Decimal("251.00"),
+        },
+      ],
+    },
+  ];
+
   const transactionClient = {
     address: {
       findFirst: mocks.addressFindFirst,
@@ -86,6 +126,8 @@ describe("Order service", () => {
     },
     order: {
       create: mocks.orderCreate,
+      findMany: mocks.orderFindMany,
+      count: mocks.orderCount,
     },
     $queryRaw: mocks.queryRaw,
     inventoryMovement: {
@@ -99,9 +141,13 @@ describe("Order service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    mocks.transaction.mockImplementation(async (callback) =>
-      callback(transactionClient),
-    );
+    mocks.transaction.mockImplementation(async (arg) => {
+      if (typeof arg === "function") {
+        return arg(transactionClient);
+      }
+
+      return Promise.all(arg);
+    });
 
     mocks.addressFindFirst.mockResolvedValue(address);
 
@@ -611,31 +657,191 @@ describe("Order service", () => {
         }),
       ).rejects.toBe(serviceError);
     });
-  });
-  it("should translate Neon serialization conflicts into a 409 error", async () => {
-    const serializationError = Object.assign(
-      new Error(
-        "Raw query failed. Code: 40001. Message: could not serialize access",
-      ),
-      {
-        code: "P2010",
-        meta: {
-          driverAdapterError: new Error("TransactionWriteConflict"),
+
+    it("should translate Neon serialization conflicts into a 409 error", async () => {
+      const serializationError = Object.assign(
+        new Error(
+          "Raw query failed. Code: 40001. Message: could not serialize access",
+        ),
+        {
+          code: "P2010",
+          meta: {
+            driverAdapterError: new Error("TransactionWriteConflict"),
+          },
         },
-      },
+      );
+
+      mocks.transaction.mockRejectedValueOnce(serializationError);
+
+      await expect(
+        createOrder(userId, {
+          addressId,
+          paymentMethod: "COD",
+        }),
+      ).rejects.toMatchObject({
+        name: "OrderServiceError",
+        message: "Order information changed. Please try again",
+        statusCode: 409,
+      });
+    });
+  });
+
+  describe("getCustomerOrders", () => {
+    const userId = "customer-uuid";
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+    });
+
+    it("should retrieve the customer's orders", async () => {
+      mocks.orderFindMany.mockResolvedValue(mockOrders);
+      mocks.orderCount.mockResolvedValue(1);
+
+      const result = await getCustomerOrders(userId, {
+        page: 1,
+        limit: 10,
+      });
+
+      expect(result.orders).toEqual(mockOrders);
+
+      expect(result.pagination).toEqual({
+        page: 1,
+        limit: 10,
+        totalOrders: 1,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      });
+    });
+  });
+
+  it("should filter orders by status", async () => {
+    mocks.orderFindMany.mockResolvedValue(mockOrders);
+    mocks.orderCount.mockResolvedValue(1);
+
+    await getCustomerOrders(userId, {
+      page: 1,
+      limit: 10,
+      status: "PLACED",
+    });
+
+    expect(mocks.orderFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId,
+          status: "PLACED",
+        },
+      }),
     );
 
-    mocks.transaction.mockRejectedValueOnce(serializationError);
+    expect(mocks.orderCount).toHaveBeenCalledWith({
+      where: {
+        userId,
+        status: "PLACED",
+      },
+    });
+  });
+
+  it("should only retrieve orders belonging to the requested customer", async () => {
+    mocks.orderFindMany.mockResolvedValue(mockOrders);
+    mocks.orderCount.mockResolvedValue(1);
+
+    await getCustomerOrders(userId, {
+      page: 1,
+      limit: 10,
+    });
+
+    expect(mocks.orderFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId },
+      }),
+    );
+  });
+
+  it("should apply the correct skip and take values", async () => {
+    mocks.orderFindMany.mockResolvedValue(mockOrders);
+    mocks.orderCount.mockResolvedValue(25);
+
+    await getCustomerOrders(userId, {
+      page: 3,
+      limit: 10,
+    });
+
+    expect(mocks.orderFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skip: 20,
+        take: 10,
+      }),
+    );
+  });
+
+  it("should calculate pagination metadata correctly", async () => {
+    mocks.orderFindMany.mockResolvedValue(mockOrders);
+    mocks.orderCount.mockResolvedValue(25);
+
+    const result = await getCustomerOrders(userId, {
+      page: 2,
+      limit: 10,
+    });
+
+    expect(result.pagination).toEqual({
+      page: 2,
+      limit: 10,
+      totalOrders: 25,
+      totalPages: 3,
+      hasNextPage: true,
+      hasPreviousPage: true,
+    });
+  });
+
+  it("should return empty results when the customer has no orders", async () => {
+    mocks.orderFindMany.mockResolvedValue([]);
+    mocks.orderCount.mockResolvedValue(0);
+
+    const result = await getCustomerOrders(userId, {
+      page: 1,
+      limit: 10,
+    });
+
+    expect(result.orders).toEqual([]);
+
+    expect(result.pagination).toEqual({
+      page: 1,
+      limit: 10,
+      totalOrders: 0,
+      totalPages: 0,
+      hasNextPage: false,
+      hasPreviousPage: false,
+    });
+  });
+
+  it("should sort orders by newest first", async () => {
+    mocks.orderFindMany.mockResolvedValue(mockOrders);
+    mocks.orderCount.mockResolvedValue(1);
+
+    await getCustomerOrders(userId, {
+      page: 1,
+      limit: 10,
+    });
+
+    expect(mocks.orderFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: {
+          createdAt: "desc",
+        },
+      }),
+    );
+  });
+  it("should propagate database errors", async () => {
+    const error = new Error("Database connection failed");
+
+    mocks.orderFindMany.mockRejectedValue(error);
 
     await expect(
-      createOrder(userId, {
-        addressId,
-        paymentMethod: "COD",
+      getCustomerOrders(userId, {
+        page: 1,
+        limit: 10,
       }),
-    ).rejects.toMatchObject({
-      name: "OrderServiceError",
-      message: "Order information changed. Please try again",
-      statusCode: 409,
-    });
+    ).rejects.toThrow(error);
   });
 });
