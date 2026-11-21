@@ -338,6 +338,7 @@ describe("Order controller", () => {
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith({
         success: true,
+        message: "Orders fetched successfully",
         data: result,
       });
 
