@@ -1,4 +1,3 @@
-
 import { randomUUID } from "node:crypto";
 import {
   afterAll,
@@ -372,5 +371,148 @@ describe("Order integration", () => {
     });
 
     expect(savedOrder?.paymentStatus).toBe("PENDING");
+  });
+
+  it("should reject an order when the delivery address does not exist", async () => {
+    const response = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId: randomUUID(),
+        paymentMethod: "COD",
+      })
+      .expect(404);
+
+    expect(response.body.success).toBe(false);
+    expect(response.body.message).toBe("Delivery address not found");
+
+    // No order should be created.
+    const orderCount = await prisma.order.count({
+      where: { userId: customerId },
+    });
+
+    expect(orderCount).toBe(0);
+  });
+
+  it("should reject order creation when the cart is empty", async () => {
+    await prisma.cartItem.deleteMany({
+      where: { cartId },
+    });
+
+    const response = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      })
+      .expect(400);
+
+    expect(response.body.success).toBe(false);
+    expect(response.body.message).toBe("Your cart is empty");
+
+    const orderCount = await prisma.order.count({
+      where: { userId: customerId },
+    });
+
+    expect(orderCount).toBe(0);
+  });
+
+  it("should reject an order containing an inactive product", async () => {
+    await prisma.product.update({
+      where: { id: productId },
+      data: { status: "ARCHIVED" },
+    });
+
+    const response = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      })
+      .expect(409);
+
+    expect(response.body.success).toBe(false);
+    expect(response.body.message).toBe(
+      "Integration Test Product is no longer available",
+    );
+
+    // Verify no order was created.
+    const orderCount = await prisma.order.count({
+      where: { userId: customerId },
+    });
+
+    expect(orderCount).toBe(0);
+
+    // Verify inventory was not changed.
+    const inventory = await prisma.inventory.findUniqueOrThrow({
+      where: { id: inventoryId },
+    });
+
+    expect(inventory.quantity).toBe(20);
+    expect(inventory.reservedQuantity).toBe(0);
+
+    // Cart item must remain.
+    const cartItem = await prisma.cartItem.findUnique({
+      where: { id: cartItemId },
+    });
+
+    expect(cartItem).not.toBeNull();
+  });
+
+  it("should reject an order when available stock is insufficient", async () => {
+    // Cart requests 2 units, but only 1 is available.
+    await prisma.inventory.update({
+      where: { id: inventoryId },
+      data: {
+        quantity: 1,
+        reservedQuantity: 0,
+      },
+    });
+
+    const response = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      })
+      .expect(409);
+
+    expect(response.body.success).toBe(false);
+    expect(response.body.message).toBe(
+      "Integration Test Product has only 1 units available",
+    );
+
+    // No order should be created.
+    const orderCount = await prisma.order.count({
+      where: { userId: customerId },
+    });
+
+    expect(orderCount).toBe(0);
+
+    // No inventory reservation should happen.
+    const inventory = await prisma.inventory.findUniqueOrThrow({
+      where: { id: inventoryId },
+    });
+
+    expect(inventory.quantity).toBe(1);
+    expect(inventory.reservedQuantity).toBe(0);
+
+    // No inventory movement should be recorded.
+    const movementCount = await prisma.inventoryMovement.count({
+      where: { inventoryId },
+    });
+
+    expect(movementCount).toBe(0);
+
+    // Cart item must remain available for the customer.
+    const cartItem = await prisma.cartItem.findUnique({
+      where: { id: cartItemId },
+    });
+
+    expect(cartItem).not.toBeNull();
+    expect(cartItem?.quantity).toBe(2);
   });
 });
