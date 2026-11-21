@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
-import type { CreateOrderInput } from "./order.validation.js";
+import type { CreateOrderInput, ListOrdersInput } from "./order.validation.js";
 
 export class OrderServiceError extends AppError {
   constructor(message: string, statusCode: number) {
@@ -284,4 +284,73 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
 
     throw error;
   }
+}
+
+export async function getCustomerOrders(
+  userId: string,
+  query: ListOrdersInput,
+) {
+  const { page, limit, status } = query;
+
+  const where: Prisma.OrderWhereInput = {
+    userId,
+    ...(status ? { status } : {}),
+  };
+
+  const skip = (page - 1) * limit;
+
+  const [orders, totalOrders] = await prisma.$transaction([
+    prisma.order.findMany({
+      where,
+      orderBy: {
+        createdAt: "desc",
+      },
+      skip,
+      take: limit,
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        paymentMethod: true,
+        paymentStatus: true,
+        subtotal: true,
+        discountAmount: true,
+        deliveryFee: true,
+        taxAmount: true,
+        total: true,
+        currency: true,
+        placedAt: true,
+        deliveredAt: true,
+        cancelledAt: true,
+        items: {
+          select: {
+            id: true,
+            productName: true,
+            productSku: true,
+            quantity: true,
+            unitPrice: true,
+            lineTotal: true,
+          },
+        },
+      },
+    }),
+
+    prisma.order.count({
+      where,
+    }),
+  ]);
+
+  const totalPages = Math.ceil(totalOrders / limit);
+
+  return {
+    orders,
+    pagination: {
+      page,
+      limit,
+      totalOrders,
+      totalPages,
+      hasNextPage: page < totalPages,
+      hasPreviousPage: page > 1 && totalOrders > 0,
+    },
+  };
 }
