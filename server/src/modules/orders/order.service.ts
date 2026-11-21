@@ -453,3 +453,75 @@ export async function getCustomerOrderDetails(userId: string, orderId: string) {
 
   return order;
 }
+
+export async function getAdminOrders(
+  query: ListOrdersInput,
+) {
+  const { page, limit, status } = query;
+
+  const where: Prisma.OrderWhereInput = {
+    ...(status ? { status } : {}),
+  };
+
+  const skip = (page - 1) * limit;
+
+  const [orders, totalOrders] = await prisma.$transaction([
+    prisma.order.findMany({
+      where,
+      orderBy: {
+        createdAt: "desc",
+      },
+      skip,
+      take: limit,
+      select: {
+        id: true,
+        orderNumber: true,
+
+        status: true,
+        paymentMethod: true,
+        paymentStatus: true,
+
+        subtotal: true,
+        discountAmount: true,
+        deliveryFee: true,
+        taxAmount: true,
+        total: true,
+        currency: true,
+
+        placedAt: true,
+        deliveredAt: true,
+        cancelledAt: true,
+
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+
+        _count: {
+          select: {
+            items: true,
+          },
+        },
+      },
+    }),
+
+    prisma.order.count({ where }),
+  ]);
+
+  const totalPages = Math.ceil(totalOrders / limit);
+
+  return {
+    orders,
+    pagination: {
+      page,
+      limit,
+      totalOrders,
+      totalPages,
+      hasNextPage: page < totalPages,
+      hasPreviousPage: page > 1 && totalOrders > 0,
+    },
+  };
+}
