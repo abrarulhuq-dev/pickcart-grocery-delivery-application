@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   orderFindMany: vi.fn(),
   orderCount: vi.fn(),
+  orderFindFirst: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -19,12 +20,14 @@ vi.mock("../../lib/prisma.js", () => ({
     order: {
       findMany: mocks.orderFindMany,
       count: mocks.orderCount,
+      findFirst: mocks.orderFindFirst,
     },
   },
 }));
 
 import {
   createOrder,
+  getCustomerOrderDetails,
   getCustomerOrders,
   OrderServiceError,
 } from "./order.service.js";
@@ -88,35 +91,6 @@ describe("Order service", () => {
     currency: "INR",
   };
 
-  const mockOrders = [
-    {
-      id: "order-1",
-      orderNumber: "PC-ORDER-001",
-      status: "PLACED",
-      paymentMethod: "COD",
-      paymentStatus: "PENDING",
-      subtotal: new Prisma.Decimal("251.00"),
-      discountAmount: new Prisma.Decimal("0.00"),
-      deliveryFee: new Prisma.Decimal("0.00"),
-      taxAmount: new Prisma.Decimal("0.00"),
-      total: new Prisma.Decimal("251.00"),
-      currency: "INR",
-      placedAt: new Date(),
-      deliveredAt: null,
-      cancelledAt: null,
-      items: [
-        {
-          id: "item-1",
-          productName: "Organic Rice",
-          productSku: "RICE-001",
-          quantity: 2,
-          unitPrice: new Prisma.Decimal("125.50"),
-          lineTotal: new Prisma.Decimal("251.00"),
-        },
-      ],
-    },
-  ];
-
   const transactionClient = {
     address: {
       findFirst: mocks.addressFindFirst,
@@ -165,6 +139,8 @@ describe("Order service", () => {
     });
 
     mocks.cartItemDeleteMany.mockResolvedValue({ count: 1 });
+
+    mocks.orderFindFirst.mockReset();
   });
 
   describe("createOrder", () => {
@@ -689,6 +665,35 @@ describe("Order service", () => {
   describe("getCustomerOrders", () => {
     const userId = "customer-uuid";
 
+    const mockOrders = [
+      {
+        id: "order-1",
+        orderNumber: "PC-ORDER-001",
+        status: "PLACED",
+        paymentMethod: "COD",
+        paymentStatus: "PENDING",
+        subtotal: new Prisma.Decimal("251.00"),
+        discountAmount: new Prisma.Decimal("0.00"),
+        deliveryFee: new Prisma.Decimal("0.00"),
+        taxAmount: new Prisma.Decimal("0.00"),
+        total: new Prisma.Decimal("251.00"),
+        currency: "INR",
+        placedAt: new Date(),
+        deliveredAt: null,
+        cancelledAt: null,
+        items: [
+          {
+            id: "item-1",
+            productName: "Organic Rice",
+            productSku: "RICE-001",
+            quantity: 2,
+            unitPrice: new Prisma.Decimal("125.50"),
+            lineTotal: new Prisma.Decimal("251.00"),
+          },
+        ],
+      },
+    ];
+
     beforeEach(() => {
       vi.clearAllMocks();
     });
@@ -713,135 +718,271 @@ describe("Order service", () => {
         hasPreviousPage: false,
       });
     });
-  });
 
-  it("should filter orders by status", async () => {
-    mocks.orderFindMany.mockResolvedValue(mockOrders);
-    mocks.orderCount.mockResolvedValue(1);
+    it("should filter orders by status", async () => {
+      mocks.orderFindMany.mockResolvedValue(mockOrders);
+      mocks.orderCount.mockResolvedValue(1);
 
-    await getCustomerOrders(userId, {
-      page: 1,
-      limit: 10,
-      status: "PLACED",
-    });
+      await getCustomerOrders(userId, {
+        page: 1,
+        limit: 10,
+        status: "PLACED",
+      });
 
-    expect(mocks.orderFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({
+      expect(mocks.orderFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId,
+            status: "PLACED",
+          },
+        }),
+      );
+
+      expect(mocks.orderCount).toHaveBeenCalledWith({
         where: {
           userId,
           status: "PLACED",
         },
-      }),
-    );
-
-    expect(mocks.orderCount).toHaveBeenCalledWith({
-      where: {
-        userId,
-        status: "PLACED",
-      },
-    });
-  });
-
-  it("should only retrieve orders belonging to the requested customer", async () => {
-    mocks.orderFindMany.mockResolvedValue(mockOrders);
-    mocks.orderCount.mockResolvedValue(1);
-
-    await getCustomerOrders(userId, {
-      page: 1,
-      limit: 10,
+      });
     });
 
-    expect(mocks.orderFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { userId },
-      }),
-    );
-  });
+    it("should only retrieve orders belonging to the requested customer", async () => {
+      mocks.orderFindMany.mockResolvedValue(mockOrders);
+      mocks.orderCount.mockResolvedValue(1);
 
-  it("should apply the correct skip and take values", async () => {
-    mocks.orderFindMany.mockResolvedValue(mockOrders);
-    mocks.orderCount.mockResolvedValue(25);
-
-    await getCustomerOrders(userId, {
-      page: 3,
-      limit: 10,
-    });
-
-    expect(mocks.orderFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        skip: 20,
-        take: 10,
-      }),
-    );
-  });
-
-  it("should calculate pagination metadata correctly", async () => {
-    mocks.orderFindMany.mockResolvedValue(mockOrders);
-    mocks.orderCount.mockResolvedValue(25);
-
-    const result = await getCustomerOrders(userId, {
-      page: 2,
-      limit: 10,
-    });
-
-    expect(result.pagination).toEqual({
-      page: 2,
-      limit: 10,
-      totalOrders: 25,
-      totalPages: 3,
-      hasNextPage: true,
-      hasPreviousPage: true,
-    });
-  });
-
-  it("should return empty results when the customer has no orders", async () => {
-    mocks.orderFindMany.mockResolvedValue([]);
-    mocks.orderCount.mockResolvedValue(0);
-
-    const result = await getCustomerOrders(userId, {
-      page: 1,
-      limit: 10,
-    });
-
-    expect(result.orders).toEqual([]);
-
-    expect(result.pagination).toEqual({
-      page: 1,
-      limit: 10,
-      totalOrders: 0,
-      totalPages: 0,
-      hasNextPage: false,
-      hasPreviousPage: false,
-    });
-  });
-
-  it("should sort orders by newest first", async () => {
-    mocks.orderFindMany.mockResolvedValue(mockOrders);
-    mocks.orderCount.mockResolvedValue(1);
-
-    await getCustomerOrders(userId, {
-      page: 1,
-      limit: 10,
-    });
-
-    expect(mocks.orderFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        orderBy: {
-          createdAt: "desc",
-        },
-      }),
-    );
-  });
-  it("should propagate database errors", async () => {
-    const error = new Error("Database connection failed");
-
-    mocks.orderFindMany.mockRejectedValue(error);
-
-    await expect(
-      getCustomerOrders(userId, {
+      await getCustomerOrders(userId, {
         page: 1,
         limit: 10,
-      }),
-    ).rejects.toThrow(error);
+      });
+
+      expect(mocks.orderFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId },
+        }),
+      );
+    });
+
+    it("should apply the correct skip and take values", async () => {
+      mocks.orderFindMany.mockResolvedValue(mockOrders);
+      mocks.orderCount.mockResolvedValue(25);
+
+      await getCustomerOrders(userId, {
+        page: 3,
+        limit: 10,
+      });
+
+      expect(mocks.orderFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 20,
+          take: 10,
+        }),
+      );
+    });
+
+    it("should calculate pagination metadata correctly", async () => {
+      mocks.orderFindMany.mockResolvedValue(mockOrders);
+      mocks.orderCount.mockResolvedValue(25);
+
+      const result = await getCustomerOrders(userId, {
+        page: 2,
+        limit: 10,
+      });
+
+      expect(result.pagination).toEqual({
+        page: 2,
+        limit: 10,
+        totalOrders: 25,
+        totalPages: 3,
+        hasNextPage: true,
+        hasPreviousPage: true,
+      });
+    });
+
+    it("should return empty results when the customer has no orders", async () => {
+      mocks.orderFindMany.mockResolvedValue([]);
+      mocks.orderCount.mockResolvedValue(0);
+
+      const result = await getCustomerOrders(userId, {
+        page: 1,
+        limit: 10,
+      });
+
+      expect(result.orders).toEqual([]);
+
+      expect(result.pagination).toEqual({
+        page: 1,
+        limit: 10,
+        totalOrders: 0,
+        totalPages: 0,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      });
+    });
+
+    it("should sort orders by newest first", async () => {
+      mocks.orderFindMany.mockResolvedValue(mockOrders);
+      mocks.orderCount.mockResolvedValue(1);
+
+      await getCustomerOrders(userId, {
+        page: 1,
+        limit: 10,
+      });
+
+      expect(mocks.orderFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: {
+            createdAt: "desc",
+          },
+        }),
+      );
+    });
+    it("should propagate database errors", async () => {
+      const error = new Error("Database connection failed");
+
+      mocks.orderFindMany.mockRejectedValue(error);
+
+      await expect(
+        getCustomerOrders(userId, {
+          page: 1,
+          limit: 10,
+        }),
+      ).rejects.toThrow(error);
+    });
+  });
+
+  describe("getCustomerOrderDetails", () => {
+    const userId = "customer-uuid";
+    const orderId = "order-uuid";
+
+    const mockOrder = {
+      id: orderId,
+      orderNumber: "PC-001",
+      status: "PLACED",
+      paymentMethod: "COD",
+      paymentStatus: "PENDING",
+      subtotal: new Prisma.Decimal("500.00"),
+      discountAmount: new Prisma.Decimal("0.00"),
+      deliveryFee: new Prisma.Decimal("0.00"),
+      taxAmount: new Prisma.Decimal("0.00"),
+      total: new Prisma.Decimal("500.00"),
+      currency: "INR",
+
+      items: [
+        {
+          id: "item-1",
+          productId: "product-1",
+          productName: "Fresh Apples",
+          productSku: "APL-001",
+          unitValue: new Prisma.Decimal("1.000"),
+          unit: "KILOGRAM",
+          quantity: 2,
+          unitPrice: new Prisma.Decimal("250.00"),
+          lineTotal: new Prisma.Decimal("500.00"),
+          product: {
+            images: [
+              {
+                url: "https://example.com/apple.jpg",
+                altText: "Fresh apples",
+              },
+            ],
+          },
+        },
+      ],
+
+      statusHistory: [
+        {
+          id: "history-1",
+          fromStatus: null,
+          toStatus: "PLACED",
+          reason: null,
+          createdAt: new Date("2026-11-20T10:00:00Z"),
+          changedByUserId: null,
+        },
+      ],
+    };
+
+    it("should return order details for the customer", async () => {
+      mocks.orderFindFirst.mockResolvedValue(mockOrder);
+
+      const result = await getCustomerOrderDetails(userId, orderId);
+
+      expect(mocks.orderFindFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: orderId, userId },
+        }),
+      );
+
+      expect(result).toEqual(mockOrder);
+    });
+
+    it("should request only one product image ordered by position", async () => {
+      mocks.orderFindFirst.mockResolvedValue(mockOrder);
+
+      await getCustomerOrderDetails(userId, orderId);
+
+      expect(mocks.orderFindFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({
+            items: {
+              select: expect.objectContaining({
+                product: {
+                  select: {
+                    images: {
+                      take: 1,
+                      orderBy: { position: "asc" },
+                      select: {
+                        url: true,
+                        altText: true,
+                      },
+                    },
+                  },
+                },
+              }),
+            },
+          }),
+        }),
+      );
+    });
+
+    it("should return 404 when the order does not exist", async () => {
+      mocks.orderFindFirst.mockResolvedValue(null);
+
+      await expect(
+        getCustomerOrderDetails(userId, orderId),
+      ).rejects.toMatchObject({
+        message: "Order not found",
+        statusCode: 404,
+      });
+    });
+
+    it("should return 404 when the order belongs to another customer", async () => {
+      mocks.orderFindFirst.mockResolvedValue(null);
+
+      await expect(
+        getCustomerOrderDetails("another-customer", orderId),
+      ).rejects.toMatchObject({
+        message: "Order not found",
+        statusCode: 404,
+      });
+
+      expect(mocks.orderFindFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: orderId,
+            userId: "another-customer",
+          },
+        }),
+      );
+    });
+
+    it("should propagate unexpected database errors", async () => {
+      const error = new Error("Database connection failed");
+
+      mocks.orderFindFirst.mockRejectedValue(error);
+
+      await expect(getCustomerOrderDetails(userId, orderId)).rejects.toThrow(
+        error,
+      );
+    });
   });
 });
