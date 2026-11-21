@@ -670,4 +670,38 @@ describe("Order integration", () => {
 
     expect(remainingCartItem).not.toBeNull();
   });
+
+  it("should reject an address belonging to another customer", async () => {
+  const anotherAddress = await prisma.address.create({
+    data: {
+      userId: anotherCustomerId,
+      ...addressInput,
+      recipientName: "Another Customer",
+    },
+  });
+
+  const response = await request(app)
+    .post("/api/orders")
+    .set("Authorization", `Bearer ${customerToken}`)
+    .send({
+      addressId: anotherAddress.id,
+      paymentMethod: "COD",
+    })
+    .expect(404);
+
+  expect(response.body.success).toBe(false);
+
+  const orders = await prisma.order.findMany({
+    where: { userId: customerId },
+  });
+
+  expect(orders).toHaveLength(0);
+
+  const inventory = await prisma.inventory.findUniqueOrThrow({
+    where: { id: inventoryId },
+  });
+
+  expect(inventory.reservedQuantity).toBe(0);
+});
+
 });
