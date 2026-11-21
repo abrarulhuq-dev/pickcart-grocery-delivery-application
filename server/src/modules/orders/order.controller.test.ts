@@ -5,16 +5,19 @@ const mocks = vi.hoisted(() => ({
   createOrder: vi.fn(),
   getCustomerOrders: vi.fn(),
   getCustomerOrderDetails: vi.fn(),
+  getAdminOrders: vi.fn(),
 }));
 
 vi.mock("./order.service.js", () => ({
   createOrder: mocks.createOrder,
   getCustomerOrders: mocks.getCustomerOrders,
   getCustomerOrderDetails: mocks.getCustomerOrderDetails,
+  getAdminOrders: mocks.getAdminOrders,
 }));
 
 import {
   createOrderController,
+  getAdminOrdersController,
   getCustomerOrderDetailsController,
   getCustomerOrdersController,
 } from "./order.controller.js";
@@ -250,7 +253,11 @@ describe("Order controller", () => {
 
       mocks.getCustomerOrderDetails.mockResolvedValue(order);
 
-      await getCustomerOrderDetailsController(req as Request, res as Response, next);
+      await getCustomerOrderDetailsController(
+        req as Request,
+        res as Response,
+        next,
+      );
 
       expect(mocks.getCustomerOrderDetails).toHaveBeenCalledWith(
         userId,
@@ -272,7 +279,96 @@ describe("Order controller", () => {
 
       mocks.getCustomerOrderDetails.mockRejectedValue(error);
 
-      await getCustomerOrderDetailsController(req as Request, res as Response, next);
+      await getCustomerOrderDetailsController(
+        req as Request,
+        res as Response,
+        next,
+      );
+
+      expect(next).toHaveBeenCalledWith(error);
+    });
+  });
+
+  describe("getAdminOrdersController", () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+    });
+
+    it("should return all customer orders", async () => {
+      const result = {
+        orders: [
+          {
+            id: "order-1",
+            orderNumber: "PC-001",
+            status: "PLACED",
+            user: {
+              id: "customer-1",
+              name: "Customer One",
+              email: "customer1@example.com",
+            },
+            _count: {
+              items: 2,
+            },
+          },
+        ],
+        pagination: {
+          page: 1,
+          limit: 10,
+          totalOrders: 1,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPreviousPage: false,
+        },
+      };
+
+      mocks.getAdminOrders.mockResolvedValue(result);
+
+      req.query = {
+        page: "1",
+        limit: "10",
+      };
+
+      await getAdminOrdersController(req as Request, res as Response, next);
+
+      expect(mocks.getAdminOrders).toHaveBeenCalledWith({
+        page: "1",
+        limit: "10",
+      });
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        data: result,
+      });
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should pass the status filter to the service", async () => {
+      mocks.getAdminOrders.mockResolvedValue({
+        orders: [],
+        pagination: {},
+      });
+
+      req.query = {
+        status: "CONFIRMED",
+      };
+
+      await getAdminOrdersController(req as Request, res as Response, next);
+
+      expect(mocks.getAdminOrders).toHaveBeenCalledWith({
+        status: "CONFIRMED",
+      });
+    });
+
+    it("should forward service errors to next", async () => {
+      const error = new Error("Database connection failed");
+
+      mocks.getAdminOrders.mockRejectedValue(error);
+
+      req.query = {};
+
+      await getAdminOrdersController(req as Request, res as Response, next);
 
       expect(next).toHaveBeenCalledWith(error);
     });
