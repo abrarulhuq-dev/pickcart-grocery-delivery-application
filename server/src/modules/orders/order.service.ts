@@ -354,3 +354,102 @@ export async function getCustomerOrders(
     },
   };
 }
+
+export async function getCustomerOrderDetails(userId: string, orderId: string) {
+  const order = await prisma.order.findFirst({
+    where: {
+      id: orderId,
+      userId,
+    },
+    select: {
+      id: true,
+      orderNumber: true,
+
+      status: true,
+      paymentMethod: true,
+      paymentStatus: true,
+
+      subtotal: true,
+      discountAmount: true,
+      deliveryFee: true,
+      taxAmount: true,
+      total: true,
+      currency: true,
+
+      recipientName: true,
+      phone: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      state: true,
+      postalCode: true,
+      country: true,
+
+      cancellationReason: true,
+      failureReason: true,
+
+      placedAt: true,
+      confirmedAt: true,
+      packedAt: true,
+      assignedAt: true,
+      deliveredAt: true,
+      cancelledAt: true,
+      failedAt: true,
+
+      createdAt: true,
+      updatedAt: true,
+
+      items: {
+        select: {
+          id: true,
+          productId: true,
+
+          productName: true,
+          productSku: true,
+
+          unitValue: true,
+          unit: true,
+
+          quantity: true,
+          unitPrice: true,
+          lineTotal: true,
+
+          product: {
+            select: {
+              images: {
+                take: 1,
+                orderBy: {
+                  position: "asc",
+                },
+                select: {
+                  url: true,
+                  altText: true,
+                },
+              },
+            },
+          },
+        },
+      },
+
+      statusHistory: {
+        orderBy: {
+          createdAt: "asc",
+        },
+        select: {
+          id: true,
+          fromStatus: true,
+          toStatus: true,
+          reason: true,
+          createdAt: true,
+          changedByUserId: true,
+        },
+      },
+    },
+  });
+
+  if (!order) {
+    throw new OrderServiceError("Order not found", 404);
+  }
+
+  return order;
+}
