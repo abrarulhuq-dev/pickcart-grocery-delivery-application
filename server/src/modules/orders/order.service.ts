@@ -20,6 +20,36 @@ function isPrismaErrorCode(error: unknown, code: string): boolean {
   );
 }
 
+function isSerializationConflict(error: unknown): boolean {
+  if (isPrismaErrorCode(error, "P2034")) {
+    return true;
+  }
+
+  if (
+    !isPrismaErrorCode(error, "P2010") ||
+    typeof error !== "object" ||
+    error === null
+  ) {
+    return false;
+  }
+
+  const message =
+    "message" in error && typeof error.message === "string"
+      ? error.message
+      : "";
+
+  const meta = "meta" in error ? error.meta : undefined;
+
+  const adapterError =
+    typeof meta === "object" && meta !== null && "driverAdapterError" in meta
+      ? meta.driverAdapterError
+      : "";
+
+  return /40001|could not serialize access|TransactionWriteConflict/i.test(
+    `${message} ${String(adapterError)}`,
+  );
+}
+
 function generateOrderNumber(): string {
   const timestamp = Date.now().toString(36).toUpperCase();
   const random = randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
@@ -245,7 +275,7 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       throw error;
     }
 
-    if (isPrismaErrorCode(error, "P2034")) {
+    if (isSerializationConflict(error)) {
       throw new OrderServiceError(
         "Order information changed. Please try again",
         409,

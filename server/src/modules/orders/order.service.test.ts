@@ -612,4 +612,30 @@ describe("Order service", () => {
       ).rejects.toBe(serviceError);
     });
   });
+  it("should translate Neon serialization conflicts into a 409 error", async () => {
+    const serializationError = Object.assign(
+      new Error(
+        "Raw query failed. Code: 40001. Message: could not serialize access",
+      ),
+      {
+        code: "P2010",
+        meta: {
+          driverAdapterError: new Error("TransactionWriteConflict"),
+        },
+      },
+    );
+
+    mocks.transaction.mockRejectedValueOnce(serializationError);
+
+    await expect(
+      createOrder(userId, {
+        addressId,
+        paymentMethod: "COD",
+      }),
+    ).rejects.toMatchObject({
+      name: "OrderServiceError",
+      message: "Order information changed. Please try again",
+      statusCode: 409,
+    });
+  });
 });

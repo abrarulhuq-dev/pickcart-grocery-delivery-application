@@ -704,4 +704,38 @@ describe("Order integration", () => {
   expect(inventory.reservedQuantity).toBe(0);
 });
 
+it("should reject an order when a product has no inventory record", async () => {
+  await prisma.inventory.delete({
+    where: { id: inventoryId },
+  });
+
+  const response = await request(app)
+    .post("/api/orders")
+    .set("Authorization", `Bearer ${customerToken}`)
+    .send({
+      addressId,
+      paymentMethod: "COD",
+    })
+    .expect(409);
+
+  expect(response.body.success).toBe(false);
+
+  const orders = await prisma.order.findMany({
+    where: { userId: customerId },
+  });
+
+  expect(orders).toHaveLength(0);
+
+  const cartItem = await prisma.cartItem.findFirst({
+    where: { cartId },
+  });
+
+  expect(cartItem).not.toBeNull();
+
+  const movements = await prisma.inventoryMovement.findMany({
+    where: { inventoryId },
+  });
+
+  expect(movements).toHaveLength(0);
+});
 });
