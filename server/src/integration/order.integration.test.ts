@@ -29,6 +29,11 @@ describe("Order integration", () => {
   const productIds: string[] = [];
   const inventoryIds: string[] = [];
 
+  const anotherCustomerEmail = `another-order-${randomUUID()}@test.com`;
+
+  let anotherCustomerToken: string;
+  let anotherCustomerId: string;
+
   const addressInput = {
     label: "Home",
     recipientName: "Order Test Customer",
@@ -48,7 +53,11 @@ describe("Order integration", () => {
     // Delete orders first. Related items and status history
     // are deleted through their cascade relations.
     await prisma.order.deleteMany({
-      where: { userId: customerId },
+      where: {
+        userId: {
+          in: [customerId, anotherCustomerId],
+        },
+      },
     });
 
     // Order deletion sets InventoryMovement.orderId to null.
@@ -62,7 +71,7 @@ describe("Order integration", () => {
 
     // Cart deletion cascades to cart items.
     await prisma.cart.deleteMany({
-      where: { userId: customerId },
+      where: { userId: { in: [customerId, anotherCustomerId] } },
     });
 
     await prisma.inventory.deleteMany({
@@ -82,7 +91,11 @@ describe("Order integration", () => {
     });
 
     await prisma.address.deleteMany({
-      where: { userId: customerId },
+      where: {
+        userId: {
+          in: [customerId, anotherCustomerId],
+        },
+      },
     });
 
     productIds.length = 0;
@@ -120,6 +133,32 @@ describe("Order integration", () => {
     });
 
     customerId = customer.id;
+
+    await request(app)
+      .post("/api/auth/register")
+      .send({
+        name: "Another Order Customer",
+        email: anotherCustomerEmail,
+        password,
+      })
+      .expect(201);
+
+    const anotherLogin = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: anotherCustomerEmail,
+        password,
+      })
+      .expect(200);
+
+    anotherCustomerToken = anotherLogin.body.data.accessToken;
+
+    const anotherCustomer = await prisma.user.findUniqueOrThrow({
+      where: { email: anotherCustomerEmail },
+      select: { id: true },
+    });
+
+    anotherCustomerId = anotherCustomer.id;
   });
 
   beforeEach(async () => {
@@ -196,6 +235,14 @@ describe("Order integration", () => {
 
     await prisma.user.deleteMany({
       where: { email: customerEmail },
+    });
+
+    await prisma.user.deleteMany({
+      where: {
+        email: {
+          in: [customerEmail, anotherCustomerEmail],
+        },
+      },
     });
 
     await prisma.$disconnect();
@@ -514,5 +561,113 @@ describe("Order integration", () => {
 
     expect(cartItem).not.toBeNull();
     expect(cartItem?.quantity).toBe(2);
+  });
+
+  it("should prevent two customers from reserving the same available stock", async () => {
+    // The first customer's cart already contains 2 units.
+    // Set available stock to exactly 2.
+    await prisma.inventory.update({
+      where: { id: inventoryId },
+      data: {
+        quantity: 2,
+        reservedQuantity: 0,
+      },
+    });
+
+    // Create a separate address for the second customer.
+    const anotherAddress = await prisma.address.create({
+      data: {
+        userId: anotherCustomerId,
+        ...addressInput,
+        recipientName: "Another Order Customer",
+      },
+    });
+
+    // Create a separate cart for the second customer.
+    const anotherCart = await prisma.cart.create({
+      data: {
+        userId: anotherCustomerId,
+      },
+    });
+
+    const anotherCartItem = await prisma.cartItem.create({
+      data: {
+        cartId: anotherCart.id,
+        productId,
+        quantity: 2,
+      },
+    });
+
+    // Both customers attempt to purchase the same stock.
+    const [firstResponse, secondResponse] = await Promise.all([
+      request(app)
+        .post("/api/orders")
+        .set("Authorization", `Bearer ${customerToken}`)
+        .send({
+          addressId,
+          paymentMethod: "COD",
+        }),
+
+      request(app)
+        .post("/api/orders")
+        .set("Authorization", `Bearer ${anotherCustomerToken}`)
+        .send({
+          addressId: anotherAddress.id,
+          paymentMethod: "COD",
+        }),
+    ]);
+
+    const responses = [firstResponse, secondResponse];
+
+    // Exactly one order must succeed.
+    expect(
+      responses.filter((response) => response.status === 201),
+    ).toHaveLength(1);
+
+    // The other order must fail because stock is no longer available
+    // or its serializable transaction encountered a conflict.
+    expect(
+      responses.filter((response) => response.status === 409),
+    ).toHaveLength(1);
+
+    const successfulResponse = responses.find(
+      (response) => response.status === 201,
+    );
+
+    expect(successfulResponse?.body.success).toBe(true);
+
+    // Verify only one order exists.
+    const orders = await prisma.order.findMany({
+      where: {
+        userId: {
+          in: [customerId, anotherCustomerId],
+        },
+      },
+    });
+
+    expect(orders).toHaveLength(1);
+
+    // Verify stock was not oversold.
+    const inventory = await prisma.inventory.findUniqueOrThrow({
+      where: { id: inventoryId },
+    });
+
+    expect(inventory.quantity).toBe(2);
+    expect(inventory.reservedQuantity).toBe(2);
+
+    // Only one reservation movement should exist.
+    const movements = await prisma.inventoryMovement.findMany({
+      where: { inventoryId },
+    });
+
+    expect(movements).toHaveLength(1);
+    expect(movements[0].reservedChange).toBe(2);
+
+    // The failed customer's cart item must remain.
+    const remainingCartItem = await prisma.cartItem.findUnique({
+      where: { id: anotherCartItem.id },
+    });
+
+    expect(remainingCartItem).not.toBeNull();
   });
 });
