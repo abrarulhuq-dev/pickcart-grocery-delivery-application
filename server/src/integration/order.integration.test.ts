@@ -1547,5 +1547,25 @@ it("should allow an admin to mark an order as FAILED with a reason", async () =>
   );
   expect(history[1].changedByUserId).toBe(adminId);
 });
+it("should reject a customer attempting to update order status", async () => {
+  const orderResponse = await request(app)
+    .post("/api/orders")
+    .set("Authorization", `Bearer ${customerToken}`)
+    .send({ addressId, paymentMethod: "COD" });
 
+  const orderId = orderResponse.body.data.id;
+
+  const response = await request(app)
+    .patch(`/api/orders/${orderId}/status`)
+    .set("Authorization", `Bearer ${customerToken}`)
+    .send({ status: "CONFIRMED" });
+
+  expect(response.status).toBe(403);
+
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+  });
+
+  expect(order?.status).toBe("PLACED");
+});
 });
