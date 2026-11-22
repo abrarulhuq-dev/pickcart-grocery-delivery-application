@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction, RequestHandler } from "express";
 import {
+  cancelCustomerOrder,
   createOrder,
   getAdminOrders,
   getCustomerOrderDetails,
@@ -72,9 +73,6 @@ export const getAdminOrdersController: RequestHandler = async (
   res,
   next,
 ) => {
-
-  console.log(req.query);
-
   try {
     const result = await getAdminOrders(
       req.query as unknown as ListOrdersInput,
@@ -84,6 +82,28 @@ export const getAdminOrdersController: RequestHandler = async (
       success: true,
       message: "Orders fetched successfully",
       data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const cancelCustomerOrderController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const userId = res.locals.auth.userId;
+    const { orderId } = req.params as { orderId: string };
+    const { reason } = req.body as { reason: string };
+
+    const order = await cancelCustomerOrder(userId, orderId, reason);
+
+    return res.status(200).json({
+      success: true,
+      message: "Order cancelled successfully",
+      data: order,
     });
   } catch (error) {
     next(error);
