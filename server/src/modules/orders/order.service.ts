@@ -525,3 +525,129 @@ export async function getAdminOrders(
     },
   };
 }
+
+export async function cancelCustomerOrder(
+  userId: string,
+  orderId: string,
+  reason: string,
+) {
+  return prisma.$transaction(
+    async (tx) => {
+      const order = await tx.order.findFirst({
+        where: {
+          id: orderId,
+          userId,
+        },
+        select: {
+          id: true,
+          status: true,
+          items: {
+            select: {
+              productId: true,
+              quantity: true,
+              product: {
+                select: {
+                  inventory: {
+                    select: {
+                      id: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!order) {
+        throw new OrderServiceError(
+          "Order not found",
+          404,
+        );
+      }
+
+      if (!["PLACED", "CONFIRMED"].includes(order.status)) {
+        throw new OrderServiceError(
+          "This order can no longer be cancelled",
+          409,
+        );
+      }
+
+      // Release reserved inventory for every order item.
+      for (const item of order.items) {
+        const inventory = item.product.inventory;
+
+        if (!inventory) {
+          throw new OrderServiceError(
+            "Inventory record not found for an order item",
+            409,
+          );
+        }
+
+        const released = await tx.inventory.updateMany({
+          where: {
+            id: inventory.id,
+            reservedQuantity: {
+              gte: item.quantity,
+            },
+          },
+          data: {
+            reservedQuantity: {
+              decrement: item.quantity,
+            },
+          },
+        });
+
+        if (released.count !== 1) {
+          throw new OrderServiceError(
+            "Unable to release reserved inventory",
+            409,
+          );
+        }
+
+        await tx.inventoryMovement.create({
+          data: {
+            inventoryId: inventory.id,
+            type: "RELEASE",
+            quantityChange: 0,
+            reservedChange: -item.quantity,
+            note: `Reservation released for cancelled order ${order.id}`,
+            orderId: order.id,
+          },
+        });
+      }
+
+      // Update the order status.
+      const updatedOrder = await tx.order.update({
+        where: {
+          id: order.id,
+        },
+        data: {
+          status: "CANCELLED",
+          cancellationReason: reason,
+          cancelledAt: new Date(),
+          statusHistory: {
+            create: {
+              fromStatus: order.status,
+              toStatus: "CANCELLED",
+              reason,
+              changedByUserId: userId,
+            },
+          },
+        },
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          cancellationReason: true,
+          cancelledAt: true,
+        },
+      });
+
+      return updatedOrder;
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
+}
