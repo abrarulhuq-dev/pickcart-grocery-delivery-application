@@ -1214,9 +1214,8 @@ describe("Order integration", () => {
     // Verify order status history.
     const history = await prisma.orderStatusHistory.findMany({
       where: { orderId },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
-
     expect(history).toHaveLength(2);
     expect(history[0].toStatus).toBe("PLACED");
     expect(history[1].fromStatus).toBe("PLACED");
