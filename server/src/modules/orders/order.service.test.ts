@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   orderFindFirst: vi.fn(),
   orderUpdate: vi.fn(),
   inventoryUpdateMany: vi.fn(),
+  orderFindUnique: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -34,6 +35,7 @@ import {
   getCustomerOrderDetails,
   getCustomerOrders,
   OrderServiceError,
+  updateOrderStatus,
 } from "./order.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 
@@ -107,6 +109,7 @@ describe("Order service", () => {
       findMany: mocks.orderFindMany,
       count: mocks.orderCount,
       findFirst: mocks.orderFindFirst,
+      findUnique: mocks.orderFindUnique,
       update: mocks.orderUpdate,
     },
 
@@ -1365,6 +1368,195 @@ describe("Order service", () => {
 
       expect(mocks.inventoryUpdateMany).not.toHaveBeenCalled();
       expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("updateOrderStatus", () => {
+    const adminId = "admin-123";
+    const orderId = "order-123";
+
+    beforeEach(() => {
+      mocks.orderFindUnique.mockResolvedValue({
+        id: orderId,
+        status: "PLACED",
+      });
+
+      mocks.orderUpdate.mockResolvedValue({
+        id: orderId,
+        orderNumber: "PC-123",
+        status: "CONFIRMED",
+        confirmedAt: new Date(),
+        packedAt: null,
+        assignedAt: null,
+        deliveredAt: null,
+        failedAt: null,
+        failureReason: null,
+      });
+    });
+
+    it("should confirm a PLACED order successfully", async () => {
+      const result = await updateOrderStatus(adminId, orderId, "CONFIRMED");
+
+      expect(result.status).toBe("CONFIRMED");
+
+      expect(mocks.orderFindUnique).toHaveBeenCalledWith({
+        where: { id: orderId },
+        select: {
+          id: true,
+          status: true,
+        },
+      });
+
+      expect(mocks.orderUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: orderId },
+          data: expect.objectContaining({
+            status: "CONFIRMED",
+            confirmedAt: expect.any(Date),
+            statusHistory: {
+              create: {
+                fromStatus: "PLACED",
+                toStatus: "CONFIRMED",
+                reason: null,
+                changedByUserId: adminId,
+              },
+            },
+          }),
+        }),
+      );
+    });
+
+    it("should update the PACKED timestamp", async () => {
+      mocks.orderFindUnique.mockResolvedValue({
+        id: orderId,
+        status: "CONFIRMED",
+      });
+
+      await updateOrderStatus(adminId, orderId, "PACKED");
+
+      const updateData = mocks.orderUpdate.mock.calls[0][0].data;
+
+      expect(updateData.status).toBe("PACKED");
+      expect(updateData.packedAt).toBeInstanceOf(Date);
+    });
+
+    it("should update the ASSIGNED timestamp", async () => {
+      mocks.orderFindUnique.mockResolvedValue({
+        id: orderId,
+        status: "PACKED",
+      });
+
+      await updateOrderStatus(adminId, orderId, "ASSIGNED");
+
+      const updateData = mocks.orderUpdate.mock.calls[0][0].data;
+
+      expect(updateData.status).toBe("ASSIGNED");
+      expect(updateData.assignedAt).toBeInstanceOf(Date);
+    });
+
+    it("should update the DELIVERED timestamp", async () => {
+      mocks.orderFindUnique.mockResolvedValue({
+        id: orderId,
+        status: "ASSIGNED",
+      });
+
+      await updateOrderStatus(adminId, orderId, "DELIVERED");
+
+      const updateData = mocks.orderUpdate.mock.calls[0][0].data;
+
+      expect(updateData.status).toBe("DELIVERED");
+      expect(updateData.deliveredAt).toBeInstanceOf(Date);
+    });
+
+    it("should mark an order as FAILED with a reason", async () => {
+      mocks.orderFindUnique.mockResolvedValue({
+        id: orderId,
+        status: "PLACED",
+      });
+
+      await updateOrderStatus(
+        adminId,
+        orderId,
+        "FAILED",
+        "Unable to fulfil the order",
+      );
+
+      const updateData = mocks.orderUpdate.mock.calls[0][0].data;
+
+      expect(updateData.status).toBe("FAILED");
+      expect(updateData.failedAt).toBeInstanceOf(Date);
+      expect(updateData.failureReason).toBe("Unable to fulfil the order");
+
+      expect(updateData.statusHistory.create).toEqual({
+        fromStatus: "PLACED",
+        toStatus: "FAILED",
+        reason: "Unable to fulfil the order",
+        changedByUserId: adminId,
+      });
+    });
+
+    it("should reject when the order does not exist", async () => {
+      mocks.orderFindUnique.mockResolvedValue(null);
+
+      await expect(
+        updateOrderStatus(adminId, orderId, "CONFIRMED"),
+      ).rejects.toMatchObject({
+        message: "Order not found",
+        statusCode: 404,
+      });
+
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should reject an invalid status transition", async () => {
+      await expect(
+        updateOrderStatus(adminId, orderId, "PACKED"),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+      });
+
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should reject changes to a DELIVERED order", async () => {
+      mocks.orderFindUnique.mockResolvedValue({
+        id: orderId,
+        status: "DELIVERED",
+      });
+
+      await expect(
+        updateOrderStatus(adminId, orderId, "CONFIRMED"),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+      });
+
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should reject changes to a CANCELLED order", async () => {
+      mocks.orderFindUnique.mockResolvedValue({
+        id: orderId,
+        status: "CANCELLED",
+      });
+
+      await expect(
+        updateOrderStatus(adminId, orderId, "CONFIRMED"),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+      });
+
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should use Serializable transaction isolation", async () => {
+      await updateOrderStatus(adminId, orderId, "CONFIRMED");
+
+      expect(mocks.transaction).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.objectContaining({
+          isolationLevel: "Serializable",
+        }),
+      );
     });
   });
 });
