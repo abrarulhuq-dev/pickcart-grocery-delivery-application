@@ -1127,134 +1127,244 @@ describe("Order service", () => {
   });
 
   describe("cancelCustomerOrder", () => {
-  const cancellationReason = "Ordered by mistake";
+    const cancellationReason = "Ordered by mistake";
 
-  const mockOrder = {
-    id: orderId,
-    status: "PLACED",
-    items: [
-      {
-        productId,
-        quantity: 2,
-        product: {
-          inventory: {
-            id: inventoryId,
+    const mockOrder = {
+      id: orderId,
+      status: "PLACED",
+      items: [
+        {
+          productId,
+          quantity: 2,
+          product: {
+            inventory: {
+              id: inventoryId,
+            },
           },
         },
-      },
-    ],
-  };
+      ],
+    };
 
-  const cancelledOrder = {
-    id: orderId,
-    orderNumber: "PC-TEST-ORDER",
-    status: "CANCELLED",
-    cancellationReason,
-    cancelledAt: new Date(),
-  };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-
-    mocks.orderFindFirst.mockResolvedValue(mockOrder);
-
-    mocks.inventoryUpdateMany.mockResolvedValue({
-      count: 1,
-    });
-
-    mocks.inventoryMovementCreate.mockResolvedValue({
-      id: "d50e8400-e29b-41d4-a716-446655440000",
-    });
-
-    mocks.orderUpdate.mockResolvedValue(cancelledOrder);
-  });
-
-  it("should cancel a PLACED order successfully", async () => {
-    const result = await cancelCustomerOrder(
-      userId,
-      orderId,
+    const cancelledOrder = {
+      id: orderId,
+      orderNumber: "PC-TEST-ORDER",
+      status: "CANCELLED",
       cancellationReason,
-    );
+      cancelledAt: new Date(),
+    };
 
-    expect(result).toEqual(cancelledOrder);
+    beforeEach(() => {
+      vi.clearAllMocks();
 
-    expect(mocks.orderFindFirst).toHaveBeenCalledWith({
-      where: {
-        id: orderId,
+      mocks.orderFindFirst.mockResolvedValue(mockOrder);
+
+      mocks.inventoryUpdateMany.mockResolvedValue({
+        count: 1,
+      });
+
+      mocks.inventoryMovementCreate.mockResolvedValue({
+        id: "d50e8400-e29b-41d4-a716-446655440000",
+      });
+
+      mocks.orderUpdate.mockResolvedValue(cancelledOrder);
+    });
+
+    it("should cancel a PLACED order successfully", async () => {
+      const result = await cancelCustomerOrder(
         userId,
-      },
-      select: expect.objectContaining({
-        id: true,
-        status: true,
-        items: expect.any(Object),
-      }),
-    });
-
-    expect(mocks.inventoryUpdateMany).toHaveBeenCalledWith({
-      where: {
-        id: inventoryId,
-        reservedQuantity: {
-          gte: 2,
-        },
-      },
-      data: {
-        reservedQuantity: {
-          decrement: 2,
-        },
-      },
-    });
-
-    expect(mocks.inventoryMovementCreate).toHaveBeenCalledWith({
-      data: {
-        inventoryId,
-        type: "RELEASE",
-        quantityChange: 0,
-        reservedChange: -2,
-        note: expect.stringContaining(orderId),
         orderId,
-      },
-    });
-
-    expect(mocks.orderUpdate).toHaveBeenCalledWith({
-      where: {
-        id: orderId,
-      },
-      data: expect.objectContaining({
-        status: "CANCELLED",
         cancellationReason,
-        cancelledAt: expect.any(Date),
-        statusHistory: {
-          create: {
-            fromStatus: "PLACED",
-            toStatus: "CANCELLED",
-            reason: cancellationReason,
-            changedByUserId: userId,
+      );
+
+      expect(result).toEqual(cancelledOrder);
+
+      expect(mocks.orderFindFirst).toHaveBeenCalledWith({
+        where: {
+          id: orderId,
+          userId,
+        },
+        select: expect.objectContaining({
+          id: true,
+          status: true,
+          items: expect.any(Object),
+        }),
+      });
+
+      expect(mocks.inventoryUpdateMany).toHaveBeenCalledWith({
+        where: {
+          id: inventoryId,
+          reservedQuantity: {
+            gte: 2,
           },
         },
-      }),
-      select: {
-        id: true,
-        orderNumber: true,
-        status: true,
-        cancellationReason: true,
-        cancelledAt: true,
+        data: {
+          reservedQuantity: {
+            decrement: 2,
+          },
+        },
+      });
+
+      expect(mocks.inventoryMovementCreate).toHaveBeenCalledWith({
+        data: {
+          inventoryId,
+          type: "RELEASE",
+          quantityChange: 0,
+          reservedChange: -2,
+          note: expect.stringContaining(orderId),
+          orderId,
+        },
+      });
+
+      expect(mocks.orderUpdate).toHaveBeenCalledWith({
+        where: {
+          id: orderId,
+        },
+        data: expect.objectContaining({
+          status: "CANCELLED",
+          cancellationReason,
+          cancelledAt: expect.any(Date),
+          statusHistory: {
+            create: {
+              fromStatus: "PLACED",
+              toStatus: "CANCELLED",
+              reason: cancellationReason,
+              changedByUserId: userId,
+            },
+          },
+        }),
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          cancellationReason: true,
+          cancelledAt: true,
+        },
+      });
+    });
+
+    it("should use a Serializable transaction", async () => {
+      await cancelCustomerOrder(userId, orderId, cancellationReason);
+
+      expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), {
+        isolationLevel: "Serializable",
+      });
+    });
+
+    it("should throw 404 when the order does not exist or does not belong to the customer", async () => {
+      mocks.orderFindFirst.mockResolvedValue(null);
+
+      await expect(
+        cancelCustomerOrder(userId, orderId, "Ordered by mistake"),
+      ).rejects.toThrow("Order not found");
+
+      expect(mocks.inventoryUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.inventoryMovementCreate).not.toHaveBeenCalled();
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should allow cancellation when the order status is CONFIRMED", async () => {
+      mocks.orderFindFirst.mockResolvedValue({
+        ...mockOrder,
+        status: "CONFIRMED",
+      });
+
+      await cancelCustomerOrder(userId, orderId, "Changed my mind");
+
+      expect(mocks.orderUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: "CANCELLED",
+            statusHistory: {
+              create: expect.objectContaining({
+                fromStatus: "CONFIRMED",
+                toStatus: "CANCELLED",
+              }),
+            },
+          }),
+        }),
+      );
+    });
+
+    it.each([
+      "PACKED",
+      "ASSIGNED",
+      "DELIVERED",
+      "CANCELLED",
+      "FAILED",
+    ] as const)(
+      "should reject cancellation when order status is %s",
+      async (status) => {
+        mocks.orderFindFirst.mockResolvedValue({
+          ...mockOrder,
+          status,
+        });
+
+        await expect(
+          cancelCustomerOrder(userId, orderId, "Changed my mind"),
+        ).rejects.toThrow("This order can no longer be cancelled");
+
+        expect(mocks.inventoryUpdateMany).not.toHaveBeenCalled();
+        expect(mocks.inventoryMovementCreate).not.toHaveBeenCalled();
+        expect(mocks.orderUpdate).not.toHaveBeenCalled();
       },
+    );
+
+    it("should reject cancellation when an order item has no inventory record", async () => {
+      mocks.orderFindFirst.mockResolvedValue({
+        ...mockOrder,
+        items: [
+          {
+            ...mockOrder.items[0],
+            product: {
+              inventory: null,
+            },
+          },
+        ],
+      });
+
+      await expect(
+        cancelCustomerOrder(userId, orderId, "Changed my mind"),
+      ).rejects.toThrow("Inventory record not found for an order item");
+
+      expect(mocks.inventoryUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.inventoryMovementCreate).not.toHaveBeenCalled();
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should reject cancellation when reserved inventory is insufficient", async () => {
+      mocks.inventoryUpdateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        cancelCustomerOrder(userId, orderId, "Changed my mind"),
+      ).rejects.toThrow("Unable to release reserved inventory");
+
+      expect(mocks.inventoryMovementCreate).not.toHaveBeenCalled();
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should not update the order when creating an inventory movement fails", async () => {
+      mocks.inventoryMovementCreate.mockRejectedValue(
+        new Error("Database error"),
+      );
+
+      await expect(
+        cancelCustomerOrder(userId, orderId, "Changed my mind"),
+      ).rejects.toThrow("Database error");
+
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
+
+    it("should propagate unexpected database errors", async () => {
+      mocks.orderFindFirst.mockRejectedValue(
+        new Error("Unexpected database error"),
+      );
+
+      await expect(
+        cancelCustomerOrder(userId, orderId, "Changed my mind"),
+      ).rejects.toThrow("Unexpected database error");
+
+      expect(mocks.inventoryUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
     });
   });
-
-  it("should use a Serializable transaction", async () => {
-    await cancelCustomerOrder(
-      userId,
-      orderId,
-      cancellationReason,
-    );
-
-    expect(mocks.transaction).toHaveBeenCalledWith(
-      expect.any(Function),
-      {
-        isolationLevel: "Serializable",
-      },
-    );
-  });
-});
 });
