@@ -647,7 +647,7 @@ export async function cancelCustomerOrder(
       return updatedOrder;
     },
     {
-      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      isolationLevel: "Serializable",
     },
   );
 }
