@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   orderFindMany: vi.fn(),
   orderCount: vi.fn(),
   orderFindFirst: vi.fn(),
+  orderUpdate: vi.fn(),
+  inventoryUpdateMany: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -26,6 +28,7 @@ vi.mock("../../lib/prisma.js", () => ({
 }));
 
 import {
+  cancelCustomerOrder,
   createOrder,
   getAdminOrders,
   getCustomerOrderDetails,
@@ -103,6 +106,12 @@ describe("Order service", () => {
       create: mocks.orderCreate,
       findMany: mocks.orderFindMany,
       count: mocks.orderCount,
+      findFirst: mocks.orderFindFirst,
+      update: mocks.orderUpdate,
+    },
+
+    inventory: {
+      updateMany: mocks.inventoryUpdateMany,
     },
     $queryRaw: mocks.queryRaw,
     inventoryMovement: {
@@ -1116,4 +1125,136 @@ describe("Order service", () => {
       await expect(getAdminOrders(query)).rejects.toThrow(error);
     });
   });
+
+  describe("cancelCustomerOrder", () => {
+  const cancellationReason = "Ordered by mistake";
+
+  const mockOrder = {
+    id: orderId,
+    status: "PLACED",
+    items: [
+      {
+        productId,
+        quantity: 2,
+        product: {
+          inventory: {
+            id: inventoryId,
+          },
+        },
+      },
+    ],
+  };
+
+  const cancelledOrder = {
+    id: orderId,
+    orderNumber: "PC-TEST-ORDER",
+    status: "CANCELLED",
+    cancellationReason,
+    cancelledAt: new Date(),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    mocks.orderFindFirst.mockResolvedValue(mockOrder);
+
+    mocks.inventoryUpdateMany.mockResolvedValue({
+      count: 1,
+    });
+
+    mocks.inventoryMovementCreate.mockResolvedValue({
+      id: "d50e8400-e29b-41d4-a716-446655440000",
+    });
+
+    mocks.orderUpdate.mockResolvedValue(cancelledOrder);
+  });
+
+  it("should cancel a PLACED order successfully", async () => {
+    const result = await cancelCustomerOrder(
+      userId,
+      orderId,
+      cancellationReason,
+    );
+
+    expect(result).toEqual(cancelledOrder);
+
+    expect(mocks.orderFindFirst).toHaveBeenCalledWith({
+      where: {
+        id: orderId,
+        userId,
+      },
+      select: expect.objectContaining({
+        id: true,
+        status: true,
+        items: expect.any(Object),
+      }),
+    });
+
+    expect(mocks.inventoryUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: inventoryId,
+        reservedQuantity: {
+          gte: 2,
+        },
+      },
+      data: {
+        reservedQuantity: {
+          decrement: 2,
+        },
+      },
+    });
+
+    expect(mocks.inventoryMovementCreate).toHaveBeenCalledWith({
+      data: {
+        inventoryId,
+        type: "RELEASE",
+        quantityChange: 0,
+        reservedChange: -2,
+        note: expect.stringContaining(orderId),
+        orderId,
+      },
+    });
+
+    expect(mocks.orderUpdate).toHaveBeenCalledWith({
+      where: {
+        id: orderId,
+      },
+      data: expect.objectContaining({
+        status: "CANCELLED",
+        cancellationReason,
+        cancelledAt: expect.any(Date),
+        statusHistory: {
+          create: {
+            fromStatus: "PLACED",
+            toStatus: "CANCELLED",
+            reason: cancellationReason,
+            changedByUserId: userId,
+          },
+        },
+      }),
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        cancellationReason: true,
+        cancelledAt: true,
+      },
+    });
+  });
+
+  it("should use a Serializable transaction", async () => {
+    await cancelCustomerOrder(
+      userId,
+      orderId,
+      cancellationReason,
+    );
+
+    expect(mocks.transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      {
+        isolationLevel: "Serializable",
+      },
+    );
+  });
+});
 });
