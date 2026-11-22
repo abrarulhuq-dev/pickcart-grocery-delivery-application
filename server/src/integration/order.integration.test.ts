@@ -1619,4 +1619,66 @@ describe("Order integration", () => {
 
     expect(response.status).toBe(409);
   });
+  it("should return 404 when updating a nonexistent order", async () => {
+  const response = await request(app)
+    .patch(`/api/orders/${randomUUID()}/status`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({ status: "CONFIRMED" });
+
+  expect(response.status).toBe(404);
+});
+it("should reject FAILED status without a reason", async () => {
+  const orderResponse = await request(app)
+    .post("/api/orders")
+    .set("Authorization", `Bearer ${customerToken}`)
+    .send({ addressId, paymentMethod: "COD" });
+
+  const orderId = orderResponse.body.data.id;
+
+  const response = await request(app)
+    .patch(`/api/orders/${orderId}/status`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({ status: "FAILED" });
+
+  expect(response.status).toBe(400);
+
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+  });
+
+  expect(order?.status).toBe("PLACED");
+});   
+it("should reject an unsupported order status", async () => {
+  const orderResponse = await request(app)
+    .post("/api/orders")
+    .set("Authorization", `Bearer ${customerToken}`)
+    .send({ addressId, paymentMethod: "COD" });
+
+  const orderId = orderResponse.body.data.id;
+
+  const response = await request(app)
+    .patch(`/api/orders/${orderId}/status`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({ status: "PLACED" });
+
+  expect(response.status).toBe(400);
+});
+it("should reject a FAILED reason shorter than five characters", async () => {
+  const orderResponse = await request(app)
+    .post("/api/orders")
+    .set("Authorization", `Bearer ${customerToken}`)
+    .send({ addressId, paymentMethod: "COD" });
+
+  const orderId = orderResponse.body.data.id;
+
+  const response = await request(app)
+    .patch(`/api/orders/${orderId}/status`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({
+      status: "FAILED",
+      reason: "No",
+    });
+
+  expect(response.status).toBe(400);
+});
 });
