@@ -1222,4 +1222,95 @@ describe("Order integration", () => {
     expect(history[1].toStatus).toBe("CANCELLED");
     expect(history[1].reason).toBe("Ordered by mistake");
   });
+  it("should reject cancellation without an access token", async () => {
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ addressId, paymentMethod: "COD" })
+      .expect(201);
+
+    const response = await request(app)
+      .patch(`/api/orders/${orderResponse.body.data.id}/cancel`)
+      .send({ reason: "Ordered by mistake" })
+      .expect(401);
+
+    expect(response.body.success).toBe(false);
+  });
+  it("should not allow another customer to cancel the order", async () => {
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ addressId, paymentMethod: "COD" })
+      .expect(201);
+
+    const orderId = orderResponse.body.data.id;
+
+    const response = await request(app)
+      .patch(`/api/orders/${orderId}/cancel`)
+      .set("Authorization", `Bearer ${anotherCustomerToken}`)
+      .send({ reason: "Trying to cancel another order" })
+      .expect(404);
+
+    expect(response.body.success).toBe(false);
+
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+    });
+
+    expect(order.status).toBe("PLACED");
+
+    const inventory = await prisma.inventory.findUniqueOrThrow({
+      where: { id: inventoryId },
+    });
+
+    expect(inventory.reservedQuantity).toBe(2);
+  });
+  it("should return 404 when the order does not exist", async () => {
+    const response = await request(app)
+      .patch(`/api/orders/${randomUUID()}/cancel`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ reason: "Ordered by mistake" })
+      .expect(404);
+
+    expect(response.body.success).toBe(false);
+  });
+  it("should reject an invalid order ID during cancellation", async () => {
+    const response = await request(app)
+      .patch("/api/orders/invalid-order-id/cancel")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ reason: "Ordered by mistake" })
+      .expect(400);
+
+    expect(response.body.success).toBe(false);
+  });
+  it.each([
+    ["missing reason", {}],
+    ["empty reason", { reason: "" }],
+    ["too short reason", { reason: "No" }],
+    ["whitespace reason", { reason: "   " }],
+    ["too long reason", { reason: "a".repeat(501) }],
+  ])("should reject cancellation with %s", async (_description, body) => {
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ addressId, paymentMethod: "COD" })
+      .expect(201);
+
+    const orderId = orderResponse.body.data.id;
+
+    const response = await request(app)
+      .patch(`/api/orders/${orderId}/cancel`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send(body)
+      .expect(400);
+
+    expect(response.body.success).toBe(false);
+
+    // Invalid input must not cancel the order.
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+    });
+
+    expect(order.status).toBe("PLACED");
+  });
 });
