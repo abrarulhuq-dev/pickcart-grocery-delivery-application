@@ -1598,4 +1598,25 @@ describe("Order integration", () => {
 
     expect(history).toHaveLength(1);
   });
+
+  it("should reject status updates on a DELIVERED order", async () => {
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ addressId, paymentMethod: "COD" });
+
+    const orderId = orderResponse.body.data.id;
+
+    await prisma.order.update({
+      where: { id: orderId },
+      data: { status: "DELIVERED" },
+    });
+
+    const response = await request(app)
+      .patch(`/api/orders/${orderId}/status`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "CONFIRMED" });
+
+    expect(response.status).toBe(409);
+  });
 });
