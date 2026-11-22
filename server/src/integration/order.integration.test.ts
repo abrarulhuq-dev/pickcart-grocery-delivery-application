@@ -1155,74 +1155,72 @@ describe("Order integration", () => {
     });
   });
 
-  describe("cancelOrder", () => {
-    it("should cancel a PLACED order and release reserved inventory", async () => {
-      // Create an order using the existing test customer.
-      const orderResponse = await request(app)
-        .post("/api/orders")
-        .set("Authorization", `Bearer ${customerToken}`)
-        .send({
-          addressId,
-          paymentMethod: "COD",
-        });
-
-      expect(orderResponse.status).toBe(201);
-
-      const orderId = orderResponse.body.data.id;
-
-      // Confirm the inventory was reserved.
-      const inventoryBefore = await prisma.inventory.findUnique({
-        where: { productId },
+  it("should cancel a PLACED order and release reserved inventory", async () => {
+    // Create an order using the existing test customer.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
       });
 
-      expect(inventoryBefore?.quantity).toBe(20);
-      expect(inventoryBefore?.reservedQuantity).toBe(2);
+    expect(orderResponse.status).toBe(201);
 
-      // Cancel the order.
-      const response = await request(app)
-        .patch(`/api/orders/${orderId}/cancel`)
-        .set("Authorization", `Bearer ${customerToken}`)
-        .send({
-          reason: "Ordered by mistake",
-        });
+    const orderId = orderResponse.body.data.id;
 
-      expect(response.status).toBe(200);
-      expect(response.body.success).toBe(true);
-      expect(response.body.data.status).toBe("CANCELLED");
-      expect(response.body.data.cancellationReason).toBe("Ordered by mistake");
-      expect(response.body.data.cancelledAt).toBeTruthy();
-
-      // Verify reserved stock was released, not sold.
-      const inventoryAfter = await prisma.inventory.findUnique({
-        where: { productId },
-      });
-
-      expect(inventoryAfter?.quantity).toBe(20);
-      expect(inventoryAfter?.reservedQuantity).toBe(0);
-
-      // Verify the RELEASE movement.
-      const releaseMovement = await prisma.inventoryMovement.findFirst({
-        where: {
-          orderId,
-          type: "RELEASE",
-        },
-      });
-
-      expect(releaseMovement).not.toBeNull();
-      expect(releaseMovement?.quantityChange).toBe(0);
-      expect(releaseMovement?.reservedChange).toBe(-2);
-
-      // Verify order status history.
-      const history = await prisma.orderStatusHistory.findMany({
-        where: { orderId },
-        orderBy: { createdAt: "asc" },
-      });
-
-      expect(history).toHaveLength(2);
-      expect(history[0].toStatus).toBe("PLACED");
-      expect(history[1].fromStatus).toBe("PLACED");
-      expect(history[1].toStatus).toBe("CANCELLED");
-      expect(history[1].reason).toBe("Ordered by mistake");
+    // Confirm the inventory was reserved.
+    const inventoryBefore = await prisma.inventory.findUnique({
+      where: { productId },
     });
+
+    expect(inventoryBefore?.quantity).toBe(20);
+    expect(inventoryBefore?.reservedQuantity).toBe(2);
+
+    // Cancel the order.
+    const response = await request(app)
+      .patch(`/api/orders/${orderId}/cancel`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        reason: "Ordered by mistake",
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.status).toBe("CANCELLED");
+    expect(response.body.data.cancellationReason).toBe("Ordered by mistake");
+    expect(response.body.data.cancelledAt).toBeTruthy();
+
+    // Verify reserved stock was released, not sold.
+    const inventoryAfter = await prisma.inventory.findUnique({
+      where: { productId },
+    });
+
+    expect(inventoryAfter?.quantity).toBe(20);
+    expect(inventoryAfter?.reservedQuantity).toBe(0);
+
+    // Verify the RELEASE movement.
+    const releaseMovement = await prisma.inventoryMovement.findFirst({
+      where: {
+        orderId,
+        type: "RELEASE",
+      },
+    });
+
+    expect(releaseMovement).not.toBeNull();
+    expect(releaseMovement?.quantityChange).toBe(0);
+    expect(releaseMovement?.reservedChange).toBe(-2);
+
+    // Verify order status history.
+    const history = await prisma.orderStatusHistory.findMany({
+      where: { orderId },
+      orderBy: { createdAt: "asc" },
+    });
+
+    expect(history).toHaveLength(2);
+    expect(history[0].toStatus).toBe("PLACED");
+    expect(history[1].fromStatus).toBe("PLACED");
+    expect(history[1].toStatus).toBe("CANCELLED");
+    expect(history[1].reason).toBe("Ordered by mistake");
   });
 });
