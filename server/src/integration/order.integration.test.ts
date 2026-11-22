@@ -1411,4 +1411,141 @@ describe("Order integration", () => {
     `);
     }
   });
+
+  it("should allow an admin to move an order through its complete lifecycle", async () => {
+    // Create an order as a customer.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      });
+
+    expect(orderResponse.status).toBe(201);
+
+    const orderId = orderResponse.body.data.id;
+
+    // Confirm the order.
+    const confirmed = await request(app)
+      .patch(`/api/orders/${orderId}/status`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "CONFIRMED" });
+
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.data.status).toBe("CONFIRMED");
+    expect(confirmed.body.data.confirmedAt).toBeTruthy();
+
+    // Pack the order.
+    const packed = await request(app)
+      .patch(`/api/orders/${orderId}/status`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "PACKED" });
+
+    expect(packed.status).toBe(200);
+    expect(packed.body.data.status).toBe("PACKED");
+    expect(packed.body.data.packedAt).toBeTruthy();
+
+    // Assign the order.
+    const assigned = await request(app)
+      .patch(`/api/orders/${orderId}/status`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "ASSIGNED" });
+
+    expect(assigned.status).toBe(200);
+    expect(assigned.body.data.status).toBe("ASSIGNED");
+    expect(assigned.body.data.assignedAt).toBeTruthy();
+
+    // Deliver the order.
+    const delivered = await request(app)
+      .patch(`/api/orders/${orderId}/status`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "DELIVERED" });
+
+    expect(delivered.status).toBe(200);
+    expect(delivered.body.data.status).toBe("DELIVERED");
+    expect(delivered.body.data.deliveredAt).toBeTruthy();
+
+    // Verify persisted order status.
+    const savedOrder = await prisma.order.findUnique({
+      where: { id: orderId },
+    });
+
+    expect(savedOrder?.status).toBe("DELIVERED");
+    expect(savedOrder?.confirmedAt).toBeTruthy();
+    expect(savedOrder?.packedAt).toBeTruthy();
+    expect(savedOrder?.assignedAt).toBeTruthy();
+    expect(savedOrder?.deliveredAt).toBeTruthy();
+
+    // Verify complete status history.
+    const history = await prisma.orderStatusHistory.findMany({
+      where: { orderId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+
+    expect(history).toHaveLength(5);
+
+    expect(history.map((entry) => entry.toStatus)).toEqual([
+      "PLACED",
+      "CONFIRMED",
+      "PACKED",
+      "ASSIGNED",
+      "DELIVERED",
+    ]);
+
+    expect(
+      history.slice(1).every((entry) => entry.changedByUserId === adminId),
+    ).toBe(true);
+  });
+
+it("should allow an admin to mark an order as FAILED with a reason", async () => {
+  const orderResponse = await request(app)
+    .post("/api/orders")
+    .set("Authorization", `Bearer ${customerToken}`)
+    .send({
+      addressId,
+      paymentMethod: "COD",
+    });
+
+  expect(orderResponse.status).toBe(201);
+
+  const orderId = orderResponse.body.data.id;
+
+  const response = await request(app)
+    .patch(`/api/orders/${orderId}/status`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({
+      status: "FAILED",
+      reason: "Unable to fulfil the order",
+    });
+
+  expect(response.status).toBe(200);
+  expect(response.body.data.status).toBe("FAILED");
+  expect(response.body.data.failedAt).toBeTruthy();
+  expect(response.body.data.failureReason).toBe(
+    "Unable to fulfil the order",
+  );
+
+  const savedOrder = await prisma.order.findUnique({
+    where: { id: orderId },
+  });
+
+  expect(savedOrder?.status).toBe("FAILED");
+  expect(savedOrder?.failureReason).toBe(
+    "Unable to fulfil the order",
+  );
+
+  const history = await prisma.orderStatusHistory.findMany({
+    where: { orderId },
+  });
+
+  expect(history).toHaveLength(2);
+  expect(history[1].fromStatus).toBe("PLACED");
+  expect(history[1].toStatus).toBe("FAILED");
+  expect(history[1].reason).toBe(
+    "Unable to fulfil the order",
+  );
+  expect(history[1].changedByUserId).toBe(adminId);
+});
+
 });
