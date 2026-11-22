@@ -5,8 +5,10 @@ import {
   getAdminOrders,
   getCustomerOrderDetails,
   getCustomerOrders,
+  updateOrderStatus,
 } from "./order.service.js";
 import type { CreateOrderInput, ListOrdersInput } from "./order.validation.js";
+import { OrderStatus } from "../../../generated/prisma/enums.js";
 
 export const createOrderController: RequestHandler = async (req, res, next) => {
   try {
@@ -103,6 +105,31 @@ export const cancelCustomerOrderController: RequestHandler = async (
     return res.status(200).json({
       success: true,
       message: "Order cancelled successfully",
+      data: order,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateOrderStatusController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const adminId = res.locals.auth.userId;
+    const { orderId } = req.params as { orderId: string };
+    const { status, reason } = req.body as {
+      status: OrderStatus;
+      reason?: string;
+    };
+
+    const order = await updateOrderStatus(adminId, orderId, status, reason);
+
+    return res.status(200).json({
+      success: true,
+      message: "Order status updated successfully",
       data: order,
     });
   } catch (error) {
