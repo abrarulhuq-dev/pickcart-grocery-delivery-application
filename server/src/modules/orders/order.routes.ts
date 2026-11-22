@@ -1,12 +1,18 @@
 import { Router } from "express";
 import { validateRequest } from "../../middlewares/validation.middleware.js";
 import {
+  cancelCustomerOrderController,
   createOrderController,
   getAdminOrdersController,
   getCustomerOrderDetailsController,
   getCustomerOrdersController,
 } from "./order.controller.js";
-import { createOrderSchema, listOrdersSchema, orderIdParamSchema } from "./order.validation.js";
+import {
+  cancelOrderSchema,
+  createOrderSchema,
+  listOrdersSchema,
+  orderIdParamSchema,
+} from "./order.validation.js";
 import { authenticate, authorizeRoles } from "../auth/auth.middleware.js";
 
 const router = Router();
@@ -40,6 +46,12 @@ router.get(
   getCustomerOrderDetailsController,
 );
 
-
+router.patch(
+  "/:orderId/cancel",
+  authenticate,
+  validateRequest(orderIdParamSchema, "params"),
+  validateRequest(cancelOrderSchema, "body"),
+  cancelCustomerOrderController,
+);
 
 export default router;
