@@ -1313,4 +1313,102 @@ describe("Order integration", () => {
 
     expect(order.status).toBe("PLACED");
   });
+
+  it("should roll back inventory and order changes when RELEASE movement creation fails", async () => {
+    // First, create a normal order.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      });
+
+    expect(orderResponse.status).toBe(201);
+
+    const orderId = orderResponse.body.data.id;
+
+    // Generate unique PostgreSQL function and trigger names.
+    const suffix = randomUUID().replace(/-/g, "");
+    const functionName = `test_fail_release_${suffix}`;
+    const triggerName = `test_fail_release_trigger_${suffix}`;
+
+    try {
+      // Create a temporary failure trigger for RELEASE movements.
+      await prisma.$executeRawUnsafe(`
+      CREATE FUNCTION "${functionName}"()
+      RETURNS trigger AS $$
+      BEGIN
+        IF NEW."type" = 'RELEASE' THEN
+          RAISE EXCEPTION 'Simulated RELEASE movement failure';
+        END IF;
+
+        RETURN NEW;
+      END;
+      $$ LANGUAGE plpgsql;
+    `);
+
+      await prisma.$executeRawUnsafe(`
+      CREATE TRIGGER "${triggerName}"
+      BEFORE INSERT ON "inventory_movements"
+      FOR EACH ROW
+      EXECUTE FUNCTION "${functionName}"();
+    `);
+
+      // Attempt cancellation. The trigger should cause the transaction to fail.
+      const response = await request(app)
+        .patch(`/api/orders/${orderId}/cancel`)
+        .set("Authorization", `Bearer ${customerToken}`)
+        .send({
+          reason: "Testing transaction rollback",
+        });
+
+      expect(response.status).toBe(500);
+
+      // Verify that inventory changes were rolled back.
+      const inventory = await prisma.inventory.findUnique({
+        where: { id: inventoryId },
+      });
+
+      expect(inventory?.quantity).toBe(20);
+      expect(inventory?.reservedQuantity).toBe(2);
+
+      // Verify that the order was not cancelled.
+      const order = await prisma.order.findUnique({
+        where: { id: orderId },
+      });
+
+      expect(order?.status).toBe("PLACED");
+      expect(order?.cancellationReason).toBeNull();
+      expect(order?.cancelledAt).toBeNull();
+
+      // Verify that no RELEASE movement was committed.
+      const releaseMovement = await prisma.inventoryMovement.findFirst({
+        where: {
+          orderId,
+          type: "RELEASE",
+        },
+      });
+
+      expect(releaseMovement).toBeNull();
+
+      // Only the initial PLACED history record should exist.
+      const history = await prisma.orderStatusHistory.findMany({
+        where: { orderId },
+      });
+
+      expect(history).toHaveLength(1);
+      expect(history[0].toStatus).toBe("PLACED");
+    } finally {
+      // Always remove the test trigger and function.
+      await prisma.$executeRawUnsafe(`
+      DROP TRIGGER IF EXISTS "${triggerName}"
+      ON "inventory_movements";
+    `);
+
+      await prisma.$executeRawUnsafe(`
+      DROP FUNCTION IF EXISTS "${functionName}"();
+    `);
+    }
+  });
 });
