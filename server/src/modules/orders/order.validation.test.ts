@@ -4,6 +4,7 @@ import {
   createOrderSchema,
   listOrdersSchema,
   orderIdParamSchema,
+  updateOrderStatusSchema,
 } from "./order.validation.js";
 
 describe("Order Validation", () => {
@@ -152,6 +153,83 @@ describe("Order Validation", () => {
 
     it("should reject a missing reason", () => {
       const result = cancelOrderSchema.safeParse({});
+
+      expect(result.success).toBe(false);
+    });
+  });
+
+  describe("updateOrderStatusSchema", () => {
+    it.each(["CONFIRMED", "PACKED", "ASSIGNED", "DELIVERED"] as const)(
+      "should accept %s without a reason",
+      (status) => {
+        const result = updateOrderStatusSchema.safeParse({
+          status,
+        });
+
+        expect(result.success).toBe(true);
+      },
+    );
+
+    it("should accept FAILED with a valid reason", () => {
+      const result = updateOrderStatusSchema.safeParse({
+        status: "FAILED",
+        reason: "Unable to fulfil the order",
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it("should reject FAILED without a reason", () => {
+      const result = updateOrderStatusSchema.safeParse({
+        status: "FAILED",
+      });
+
+      expect(result.success).toBe(false);
+    });
+
+    it("should reject FAILED with an empty reason", () => {
+      const result = updateOrderStatusSchema.safeParse({
+        status: "FAILED",
+        reason: "   ",
+      });
+
+      expect(result.success).toBe(false);
+    });
+
+    it("should reject a reason shorter than 5 characters", () => {
+      const result = updateOrderStatusSchema.safeParse({
+        status: "CONFIRMED",
+        reason: "No",
+      });
+
+      expect(result.success).toBe(false);
+    });
+
+    it("should reject a reason longer than 500 characters", () => {
+      const result = updateOrderStatusSchema.safeParse({
+        status: "FAILED",
+        reason: "a".repeat(501),
+      });
+
+      expect(result.success).toBe(false);
+    });
+
+    it.each(["PLACED", "CANCELLED", "UNKNOWN"])(
+      "should reject invalid status %s",
+      (status) => {
+        const result = updateOrderStatusSchema.safeParse({
+          status,
+        });
+
+        expect(result.success).toBe(false);
+      },
+    );
+
+    it("should reject a non-string reason", () => {
+      const result = updateOrderStatusSchema.safeParse({
+        status: "CONFIRMED",
+        reason: 123,
+      });
 
       expect(result.success).toBe(false);
     });
