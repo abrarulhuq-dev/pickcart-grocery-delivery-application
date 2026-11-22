@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getCustomerOrderDetails: vi.fn(),
   getAdminOrders: vi.fn(),
   cancelCustomerOrder: vi.fn(),
+  updateOrderStatus: vi.fn(),
 }));
 
 vi.mock("./order.service.js", () => ({
@@ -15,6 +16,7 @@ vi.mock("./order.service.js", () => ({
   getCustomerOrderDetails: mocks.getCustomerOrderDetails,
   getAdminOrders: mocks.getAdminOrders,
   cancelCustomerOrder: mocks.cancelCustomerOrder,
+  updateOrderStatus: mocks.updateOrderStatus,
 }));
 
 import {
@@ -23,6 +25,7 @@ import {
   getAdminOrdersController,
   getCustomerOrderDetailsController,
   getCustomerOrdersController,
+  updateOrderStatusController,
 } from "./order.controller.js";
 
 describe("Order controller", () => {
@@ -485,4 +488,98 @@ describe("Order controller", () => {
       expect(res.json).not.toHaveBeenCalled();
     });
   });
+
+
+describe("updateOrderStatusController", () => {
+  const adminId = "admin-123";
+  const orderId = "order-123";
+
+  const req = {
+    params: { orderId },
+    body: {
+      status: "CONFIRMED",
+    },
+  } as unknown as Request;
+
+  const res = {
+    locals: {
+      auth: {
+        userId: adminId,
+        role: "ADMIN",
+      },
+    },
+    status: vi.fn().mockReturnThis(),
+    json: vi.fn().mockReturnThis(),
+  } as unknown as Response;
+
+  const next = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("should update order status and return 200", async () => {
+    const updatedOrder = {
+      id: orderId,
+      orderNumber: "PC-123",
+      status: "CONFIRMED",
+    };
+
+    mocks.updateOrderStatus.mockResolvedValue(updatedOrder);
+
+    await updateOrderStatusController(req, res, next);
+
+    expect(mocks.updateOrderStatus).toHaveBeenCalledWith(
+      adminId,
+      orderId,
+      "CONFIRMED",
+      undefined,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(200);
+
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      message: "Order status updated successfully",
+      data: updatedOrder,
+    });
+
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("should pass the failure reason to the service", async () => {
+    const failedRequest = {
+      ...req,
+      body: {
+        status: "FAILED",
+        reason: "Unable to fulfil the order",
+      },
+    } as unknown as Request;
+
+    mocks.updateOrderStatus.mockResolvedValue({
+      id: orderId,
+      status: "FAILED",
+    });
+
+    await updateOrderStatusController(failedRequest, res, next);
+
+    expect(mocks.updateOrderStatus).toHaveBeenCalledWith(
+      adminId,
+      orderId,
+      "FAILED",
+      "Unable to fulfil the order",
+    );
+  });
+
+  it("should forward service errors to error middleware", async () => {
+    const error = new Error("Order not found");
+
+    mocks.updateOrderStatus.mockRejectedValue(error);
+
+    await updateOrderStatusController(req, res, next);
+
+    expect(next).toHaveBeenCalledWith(error);
+  });
+});
+
 });
