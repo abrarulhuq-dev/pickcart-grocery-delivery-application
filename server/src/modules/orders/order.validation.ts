@@ -40,7 +40,24 @@ export const listOrdersSchema = z.object({
     .optional(),
 });
 
+export const updateOrderStatusSchema = z
+  .object({
+    status: z.enum(["CONFIRMED", "PACKED", "ASSIGNED", "DELIVERED", "FAILED"]),
+
+    reason: z
+      .string()
+      .trim()
+      .min(5, "Reason must be at least 5 characters")
+      .max(500, "Reason cannot exceed 500 characters")
+      .optional(),
+  })
+  .refine((data) => data.status !== "FAILED" || !!data.reason, {
+    message: "A reason is required when marking an order as FAILED",
+    path: ["reason"],
+  });
+
 export type OrderIdParamInput = z.infer<typeof orderIdParamSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;
 export type ListOrdersInput = z.infer<typeof listOrdersSchema>;
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
