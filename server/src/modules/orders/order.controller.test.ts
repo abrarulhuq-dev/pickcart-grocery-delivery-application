@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   getCustomerOrders: vi.fn(),
   getCustomerOrderDetails: vi.fn(),
   getAdminOrders: vi.fn(),
+  cancelCustomerOrder: vi.fn(),
 }));
 
 vi.mock("./order.service.js", () => ({
@@ -13,9 +14,11 @@ vi.mock("./order.service.js", () => ({
   getCustomerOrders: mocks.getCustomerOrders,
   getCustomerOrderDetails: mocks.getCustomerOrderDetails,
   getAdminOrders: mocks.getAdminOrders,
+  cancelCustomerOrder: mocks.cancelCustomerOrder,
 }));
 
 import {
+  cancelCustomerOrderController,
   createOrderController,
   getAdminOrdersController,
   getCustomerOrderDetailsController,
@@ -372,6 +375,114 @@ describe("Order controller", () => {
       await getAdminOrdersController(req as Request, res as Response, next);
 
       expect(next).toHaveBeenCalledWith(error);
+    });
+  });
+
+  describe("cancelCustomerOrderController", () => {
+    const orderId = "750e8400-e29b-41d4-a716-446655440000";
+    const reason = "Ordered by mistake";
+
+    const cancelledOrder = {
+      id: orderId,
+      orderNumber: "PC-TEST-ORDER",
+      status: "CANCELLED",
+      cancellationReason: reason,
+      cancelledAt: new Date(),
+    };
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+
+      req.params = { orderId };
+      req.body = { reason };
+
+      res.locals = {
+        auth: {
+          userId,
+          role: "CUSTOMER",
+        },
+      };
+
+      mocks.cancelCustomerOrder.mockResolvedValue(cancelledOrder);
+    });
+
+    it("should cancel the customer's order and return status 200", async () => {
+      await cancelCustomerOrderController(
+        req as Request,
+        res as Response,
+        next,
+      );
+
+      expect(mocks.cancelCustomerOrder).toHaveBeenCalledWith(
+        userId,
+        orderId,
+        reason,
+      );
+
+      expect(res.status).toHaveBeenCalledWith(200);
+
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Order cancelled successfully",
+        data: cancelledOrder,
+      });
+
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should use the authenticated customer's user ID", async () => {
+      const anotherUserId = "850e8400-e29b-41d4-a716-446655440000";
+
+      res!.locals!.auth = {
+        userId: anotherUserId,
+        role: "CUSTOMER",
+      };
+
+      await cancelCustomerOrderController(
+        req as Request,
+        res as Response,
+        next,
+      );
+
+      expect(mocks.cancelCustomerOrder).toHaveBeenCalledWith(
+        anotherUserId,
+        orderId,
+        reason,
+      );
+    });
+
+    it("should pass the cancellation reason from the request body", async () => {
+      req.body = {
+        reason: "Changed my mind",
+      };
+
+      await cancelCustomerOrderController(
+        req as Request,
+        res as Response,
+        next,
+      );
+
+      expect(mocks.cancelCustomerOrder).toHaveBeenCalledWith(
+        userId,
+        orderId,
+        "Changed my mind",
+      );
+    });
+
+    it("should forward service errors to the error handler", async () => {
+      const error = new Error("This order can no longer be cancelled");
+
+      mocks.cancelCustomerOrder.mockRejectedValue(error);
+
+      await cancelCustomerOrderController(
+        req as Request,
+        res as Response,
+        next,
+      );
+
+      expect(next).toHaveBeenCalledWith(error);
+      expect(res.status).not.toHaveBeenCalled();
+      expect(res.json).not.toHaveBeenCalled();
     });
   });
 });
