@@ -1570,4 +1570,32 @@ describe("Order integration", () => {
 
     expect(response.status).toBe(401);
   });
+
+  it("should reject an admin attempting to skip order stages", async () => {
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ addressId, paymentMethod: "COD" });
+
+    const orderId = orderResponse.body.data.id;
+
+    const response = await request(app)
+      .patch(`/api/orders/${orderId}/status`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "PACKED" });
+
+    expect(response.status).toBe(409);
+
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+    });
+
+    expect(order?.status).toBe("PLACED");
+
+    const history = await prisma.orderStatusHistory.findMany({
+      where: { orderId },
+    });
+
+    expect(history).toHaveLength(1);
+  });
 });
