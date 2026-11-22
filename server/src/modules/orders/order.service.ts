@@ -464,9 +464,7 @@ export async function getCustomerOrderDetails(userId: string, orderId: string) {
   return order;
 }
 
-export async function getAdminOrders(
-  query: ListOrdersInput,
-) {
+export async function getAdminOrders(query: ListOrdersInput) {
   const { page, limit, status } = query;
 
   const where: Prisma.OrderWhereInput = {
@@ -570,10 +568,7 @@ export async function cancelCustomerOrder(
       });
 
       if (!order) {
-        throw new OrderServiceError(
-          "Order not found",
-          404,
-        );
+        throw new OrderServiceError("Order not found", 404);
       }
 
       if (!["PLACED", "CONFIRMED"].includes(order.status)) {
@@ -662,93 +657,102 @@ export async function cancelCustomerOrder(
   );
 }
 
-
 export async function updateOrderStatus(
   adminId: string,
   orderId: string,
   status: OrderStatus,
   reason?: string,
 ) {
-  return prisma.$transaction(
-    async (tx) => {
-      const order = await tx.order.findUnique({
-        where: { id: orderId },
-        select: {
-          id: true,
-          status: true,
-        },
-      });
+  try {
+    return prisma.$transaction(
+      async (tx) => {
+        const order = await tx.order.findUnique({
+          where: { id: orderId },
+          select: {
+            id: true,
+            status: true,
+          },
+        });
 
-      if (!order) {
-        throw new OrderServiceError("Order not found", 404);
-      }
+        if (!order) {
+          throw new OrderServiceError("Order not found", 404);
+        }
 
-      const allowedStatuses = allowedOrderTransitions[order.status];
+        const allowedStatuses = allowedOrderTransitions[order.status];
 
-      if (!allowedStatuses?.includes(status)) {
-        throw new OrderServiceError(
-          `Cannot change order status from ${order.status} to ${status}`,
-          409,
-        );
-      }
+        if (!allowedStatuses?.includes(status)) {
+          throw new OrderServiceError(
+            `Cannot change order status from ${order.status} to ${status}`,
+            409,
+          );
+        }
 
-      const now = new Date();
+        const now = new Date();
 
-      const updatedOrder = await tx.order.update({
-        where: {
-          id: order.id,
-        },
-        data: {
-          status,
+        const updatedOrder = await tx.order.update({
+          where: {
+            id: order.id,
+          },
+          data: {
+            status,
 
-          ...(status === "CONFIRMED" && {
-            confirmedAt: now,
-          }),
+            ...(status === "CONFIRMED" && {
+              confirmedAt: now,
+            }),
 
-          ...(status === "PACKED" && {
-            packedAt: now,
-          }),
+            ...(status === "PACKED" && {
+              packedAt: now,
+            }),
 
-          ...(status === "ASSIGNED" && {
-            assignedAt: now,
-          }),
+            ...(status === "ASSIGNED" && {
+              assignedAt: now,
+            }),
 
-          ...(status === "DELIVERED" && {
-            deliveredAt: now,
-          }),
+            ...(status === "DELIVERED" && {
+              deliveredAt: now,
+            }),
 
-          ...(status === "FAILED" && {
-            failedAt: now,
-            failureReason: reason,
-          }),
+            ...(status === "FAILED" && {
+              failedAt: now,
+              failureReason: reason,
+            }),
 
-          statusHistory: {
-            create: {
-              fromStatus: order.status,
-              toStatus: status,
-              reason: reason ?? null,
-              changedByUserId: adminId,
+            statusHistory: {
+              create: {
+                fromStatus: order.status,
+                toStatus: status,
+                reason: reason ?? null,
+                changedByUserId: adminId,
+              },
             },
           },
-        },
-        select: {
-          id: true,
-          orderNumber: true,
-          status: true,
-          confirmedAt: true,
-          packedAt: true,
-          assignedAt: true,
-          deliveredAt: true,
-          failedAt: true,
-          failureReason: true,
-        },
-      });
+          select: {
+            id: true,
+            orderNumber: true,
+            status: true,
+            confirmedAt: true,
+            packedAt: true,
+            assignedAt: true,
+            deliveredAt: true,
+            failedAt: true,
+            failureReason: true,
+          },
+        });
 
-      return updatedOrder;
-    },
-    {
-      isolationLevel: "Serializable",
-    },
-  );
+        return updatedOrder;
+      },
+      {
+        isolationLevel: "Serializable",
+      },
+    );
+  } catch (error) {
+    if (isSerializationConflict(error)) {
+      throw new OrderServiceError(
+        "This order was updated by another request. Please refresh and try again.",
+        409,
+      );
+    }
+
+    throw error;
+  }
 }
-
