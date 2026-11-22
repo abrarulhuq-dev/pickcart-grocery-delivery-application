@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Prisma } from "../../../generated/prisma/client.js";
+import { OrderStatus, Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import type { CreateOrderInput, ListOrdersInput } from "./order.validation.js";
@@ -56,6 +56,16 @@ function generateOrderNumber(): string {
 
   return `PC-${timestamp}-${random}`;
 }
+
+const allowedOrderTransitions: Record<string, string[]> = {
+  PLACED: ["CONFIRMED", "FAILED"],
+  CONFIRMED: ["PACKED", "FAILED"],
+  PACKED: ["ASSIGNED", "FAILED"],
+  ASSIGNED: ["DELIVERED", "FAILED"],
+  DELIVERED: [],
+  CANCELLED: [],
+  FAILED: [],
+};
 
 export async function createOrder(userId: string, input: CreateOrderInput) {
   try {
@@ -651,3 +661,94 @@ export async function cancelCustomerOrder(
     },
   );
 }
+
+
+export async function updateOrderStatus(
+  adminId: string,
+  orderId: string,
+  status: OrderStatus,
+  reason?: string,
+) {
+  return prisma.$transaction(
+    async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        select: {
+          id: true,
+          status: true,
+        },
+      });
+
+      if (!order) {
+        throw new OrderServiceError("Order not found", 404);
+      }
+
+      const allowedStatuses = allowedOrderTransitions[order.status];
+
+      if (!allowedStatuses?.includes(status)) {
+        throw new OrderServiceError(
+          `Cannot change order status from ${order.status} to ${status}`,
+          409,
+        );
+      }
+
+      const now = new Date();
+
+      const updatedOrder = await tx.order.update({
+        where: {
+          id: order.id,
+        },
+        data: {
+          status,
+
+          ...(status === "CONFIRMED" && {
+            confirmedAt: now,
+          }),
+
+          ...(status === "PACKED" && {
+            packedAt: now,
+          }),
+
+          ...(status === "ASSIGNED" && {
+            assignedAt: now,
+          }),
+
+          ...(status === "DELIVERED" && {
+            deliveredAt: now,
+          }),
+
+          ...(status === "FAILED" && {
+            failedAt: now,
+            failureReason: reason,
+          }),
+
+          statusHistory: {
+            create: {
+              fromStatus: order.status,
+              toStatus: status,
+              reason: reason ?? null,
+              changedByUserId: adminId,
+            },
+          },
+        },
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          confirmedAt: true,
+          packedAt: true,
+          assignedAt: true,
+          deliveredAt: true,
+          failedAt: true,
+          failureReason: true,
+        },
+      });
+
+      return updatedOrder;
+    },
+    {
+      isolationLevel: "Serializable",
+    },
+  );
+}
+
