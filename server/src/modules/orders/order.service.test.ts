@@ -1558,5 +1558,19 @@ describe("Order service", () => {
         }),
       );
     });
+    it("should convert serialization conflicts into HTTP 409", async () => {
+      mocks.transaction.mockRejectedValue({
+        code: "P2034",
+        message: "Transaction failed due to a write conflict",
+      });
+
+      await expect(
+        updateOrderStatus(adminId, orderId, "CONFIRMED"),
+      ).rejects.toMatchObject({
+        message:
+          "This order was updated by another request. Please refresh and try again.",
+        statusCode: 409,
+      });
+    });
   });
 });

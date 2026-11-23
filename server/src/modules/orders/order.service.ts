@@ -664,7 +664,7 @@ export async function updateOrderStatus(
   reason?: string,
 ) {
   try {
-    return prisma.$transaction(
+    return await prisma.$transaction(
       async (tx) => {
         const order = await tx.order.findUnique({
           where: { id: orderId },
