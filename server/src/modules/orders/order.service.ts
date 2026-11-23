@@ -539,7 +539,7 @@ export async function cancelCustomerOrder(
   orderId: string,
   reason: string,
 ) {
-  return prisma.$transaction(
+  return await prisma.$transaction(
     async (tx) => {
       const order = await tx.order.findFirst({
         where: {
