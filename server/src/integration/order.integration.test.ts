@@ -1620,65 +1620,120 @@ describe("Order integration", () => {
     expect(response.status).toBe(409);
   });
   it("should return 404 when updating a nonexistent order", async () => {
-  const response = await request(app)
-    .patch(`/api/orders/${randomUUID()}/status`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({ status: "CONFIRMED" });
+    const response = await request(app)
+      .patch(`/api/orders/${randomUUID()}/status`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "CONFIRMED" });
 
-  expect(response.status).toBe(404);
-});
-it("should reject FAILED status without a reason", async () => {
-  const orderResponse = await request(app)
-    .post("/api/orders")
-    .set("Authorization", `Bearer ${customerToken}`)
-    .send({ addressId, paymentMethod: "COD" });
-
-  const orderId = orderResponse.body.data.id;
-
-  const response = await request(app)
-    .patch(`/api/orders/${orderId}/status`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({ status: "FAILED" });
-
-  expect(response.status).toBe(400);
-
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
+    expect(response.status).toBe(404);
   });
+  it("should reject FAILED status without a reason", async () => {
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ addressId, paymentMethod: "COD" });
 
-  expect(order?.status).toBe("PLACED");
-});   
-it("should reject an unsupported order status", async () => {
-  const orderResponse = await request(app)
-    .post("/api/orders")
-    .set("Authorization", `Bearer ${customerToken}`)
-    .send({ addressId, paymentMethod: "COD" });
+    const orderId = orderResponse.body.data.id;
 
-  const orderId = orderResponse.body.data.id;
+    const response = await request(app)
+      .patch(`/api/orders/${orderId}/status`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "FAILED" });
 
-  const response = await request(app)
-    .patch(`/api/orders/${orderId}/status`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({ status: "PLACED" });
+    expect(response.status).toBe(400);
 
-  expect(response.status).toBe(400);
-});
-it("should reject a FAILED reason shorter than five characters", async () => {
-  const orderResponse = await request(app)
-    .post("/api/orders")
-    .set("Authorization", `Bearer ${customerToken}`)
-    .send({ addressId, paymentMethod: "COD" });
-
-  const orderId = orderResponse.body.data.id;
-
-  const response = await request(app)
-    .patch(`/api/orders/${orderId}/status`)
-    .set("Authorization", `Bearer ${adminToken}`)
-    .send({
-      status: "FAILED",
-      reason: "No",
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
     });
 
-  expect(response.status).toBe(400);
-});
+    expect(order?.status).toBe("PLACED");
+  });
+  it("should reject an unsupported order status", async () => {
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ addressId, paymentMethod: "COD" });
+
+    const orderId = orderResponse.body.data.id;
+
+    const response = await request(app)
+      .patch(`/api/orders/${orderId}/status`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "PLACED" });
+
+    expect(response.status).toBe(400);
+  });
+  it("should reject a FAILED reason shorter than five characters", async () => {
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ addressId, paymentMethod: "COD" });
+
+    const orderId = orderResponse.body.data.id;
+
+    const response = await request(app)
+      .patch(`/api/orders/${orderId}/status`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        status: "FAILED",
+        reason: "No",
+      });
+
+    expect(response.status).toBe(400);
+  });
+  it("should allow only one of two concurrent status updates", async () => {
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "COD",
+      });
+
+    expect(orderResponse.status).toBe(201);
+
+    const orderId = orderResponse.body.data.id;
+
+    const [confirmedResponse, failedResponse] = await Promise.all([
+      request(app)
+        .patch(`/api/orders/${orderId}/status`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ status: "CONFIRMED" }),
+
+      request(app)
+        .patch(`/api/orders/${orderId}/status`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({
+          status: "FAILED",
+          reason: "Unable to fulfil the order",
+        }),
+    ]);
+
+    const responses = [confirmedResponse, failedResponse];
+
+    expect(
+      responses.filter((response) => response.status === 200),
+    ).toHaveLength(1);
+    expect(
+      responses.filter((response) => response.status === 409),
+    ).toHaveLength(1);
+
+    const finalOrder = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { status: true },
+    });
+
+    expect(["CONFIRMED", "FAILED"]).toContain(finalOrder?.status);
+
+    const historyCount = await prisma.orderStatusHistory.count({
+      where: {
+        orderId,
+        toStatus: {
+          in: ["CONFIRMED", "FAILED"],
+        },
+      },
+    });
+
+    expect(historyCount).toBe(1);
+  });
 });
