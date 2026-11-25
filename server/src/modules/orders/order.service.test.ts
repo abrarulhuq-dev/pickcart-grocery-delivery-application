@@ -1379,6 +1379,17 @@ describe("Order service", () => {
       mocks.orderFindUnique.mockResolvedValue({
         id: orderId,
         status: "PLACED",
+        items: [
+          {
+            id: "item-123",
+            quantity: 2,
+            product: {
+              inventory: {
+                id: "inventory-123",
+              },
+            },
+          },
+        ],
       });
 
       mocks.orderUpdate.mockResolvedValue({
@@ -1392,6 +1403,9 @@ describe("Order service", () => {
         failedAt: null,
         failureReason: null,
       });
+
+      mocks.inventoryUpdateMany.mockResolvedValue({ count: 1 });
+      mocks.inventoryMovementCreate.mockResolvedValue({});
     });
 
     it("should confirm a PLACED order successfully", async () => {
@@ -1404,6 +1418,21 @@ describe("Order service", () => {
         select: {
           id: true,
           status: true,
+          items: {
+            select: {
+              id: true,
+              quantity: true,
+              product: {
+                select: {
+                  inventory: {
+                    select: {
+                      id: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       });
 
@@ -1468,30 +1497,75 @@ describe("Order service", () => {
       expect(updateData.deliveredAt).toBeInstanceOf(Date);
     });
 
-    it("should mark an order as FAILED with a reason", async () => {
+    it("should mark an order as FAILED and release reserved inventory", async () => {
+      const reason = "Unable to fulfil the order";
+
       mocks.orderFindUnique.mockResolvedValue({
         id: orderId,
         status: "PLACED",
+        items: [
+          {
+            id: "item-123",
+            quantity: 2,
+            product: {
+              inventory: {
+                id: "inventory-123",
+              },
+            },
+          },
+        ],
       });
 
-      await updateOrderStatus(
-        adminId,
-        orderId,
-        "FAILED",
-        "Unable to fulfil the order",
-      );
+      mocks.orderUpdate.mockResolvedValue({
+        id: orderId,
+        orderNumber: "PC-123",
+        status: "FAILED",
+        confirmedAt: null,
+        packedAt: null,
+        assignedAt: null,
+        deliveredAt: null,
+        failedAt: new Date(),
+        failureReason: reason,
+      });
+
+      await updateOrderStatus(adminId, orderId, "FAILED", reason);
 
       const updateData = mocks.orderUpdate.mock.calls[0][0].data;
 
       expect(updateData.status).toBe("FAILED");
       expect(updateData.failedAt).toBeInstanceOf(Date);
-      expect(updateData.failureReason).toBe("Unable to fulfil the order");
+      expect(updateData.failureReason).toBe(reason);
 
       expect(updateData.statusHistory.create).toEqual({
         fromStatus: "PLACED",
         toStatus: "FAILED",
-        reason: "Unable to fulfil the order",
+        reason,
         changedByUserId: adminId,
+      });
+
+      expect(mocks.inventoryUpdateMany).toHaveBeenCalledWith({
+        where: {
+          id: "inventory-123",
+          reservedQuantity: {
+            gte: 2,
+          },
+        },
+        data: {
+          reservedQuantity: {
+            decrement: 2,
+          },
+        },
+      });
+
+      expect(mocks.inventoryMovementCreate).toHaveBeenCalledWith({
+        data: {
+          inventoryId: "inventory-123",
+          type: "RELEASE",
+          quantityChange: 0,
+          reservedChange: -2,
+          note: reason,
+          orderId,
+        },
       });
     });
 
