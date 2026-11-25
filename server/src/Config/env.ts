@@ -1,4 +1,3 @@
-
 import "dotenv/config";
 import { z } from "zod";
 
@@ -12,8 +11,12 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1),
 
   DATABASE_URL: z.string().min(1),
-  DATABASE_URL_UNPOOLED : z.string().min(1),
-  FRONTEND_URL: z.string().url()
+  DATABASE_URL_UNPOOLED: z.string().min(1),
+  
+  RAZORPAY_KEY_ID: z.string().min(1),
+  RAZORPAY_KEY_SECRET: z.string().min(1),
+
+  FRONTEND_URL: z.string().url(),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
