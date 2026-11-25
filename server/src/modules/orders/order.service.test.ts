@@ -1699,26 +1699,24 @@ describe("Order service", () => {
     });
 
     it("should roll back inventory release when movement creation fails", async () => {
-  mocks.inventoryMovementCreate.mockRejectedValue(
-    new Error("Database error while creating inventory movement"),
-  );
+      mocks.inventoryMovementCreate.mockRejectedValue(
+        new Error("Database error while creating inventory movement"),
+      );
 
-  await expect(
-    updateOrderStatus(
-      adminId,
-      orderId,
-      "FAILED",
-      "Unable to fulfil the order",
-    ),
-  ).rejects.toThrow(
-    "Database error while creating inventory movement",
-  );
+      await expect(
+        updateOrderStatus(
+          adminId,
+          orderId,
+          "FAILED",
+          "Unable to fulfil the order",
+        ),
+      ).rejects.toThrow("Database error while creating inventory movement");
 
-  expect(mocks.inventoryUpdateMany).toHaveBeenCalledTimes(1);
-  expect(mocks.inventoryMovementCreate).toHaveBeenCalledTimes(1);
+      expect(mocks.inventoryUpdateMany).toHaveBeenCalledTimes(1);
+      expect(mocks.inventoryMovementCreate).toHaveBeenCalledTimes(1);
 
-  // Order update must never be reached.
-  expect(mocks.orderUpdate).not.toHaveBeenCalled();
-});
+      // Order update must never be reached.
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
   });
 });

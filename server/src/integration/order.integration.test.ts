@@ -1498,7 +1498,7 @@ describe("Order integration", () => {
     ).toBe(true);
   });
 
-  it("should allow an admin to mark an order as FAILED with a reason", async () => {
+  it("should allow an admin to mark an order as FAILED and release reserved inventory", async () => {
     const orderResponse = await request(app)
       .post("/api/orders")
       .set("Authorization", `Bearer ${customerToken}`)
@@ -1510,6 +1510,14 @@ describe("Order integration", () => {
     expect(orderResponse.status).toBe(201);
 
     const orderId = orderResponse.body.data.id;
+
+    // Verify initial inventory reservation.
+    const inventoryBefore = await prisma.inventory.findUnique({
+      where: { id: inventoryId },
+    });
+
+    expect(inventoryBefore?.quantity).toBe(20);
+    expect(inventoryBefore?.reservedQuantity).toBe(2);
 
     const response = await request(app)
       .patch(`/api/orders/${orderId}/status`)
@@ -1524,6 +1532,7 @@ describe("Order integration", () => {
     expect(response.body.data.failedAt).toBeTruthy();
     expect(response.body.data.failureReason).toBe("Unable to fulfil the order");
 
+    // Verify order.
     const savedOrder = await prisma.order.findUnique({
       where: { id: orderId },
     });
@@ -1531,8 +1540,31 @@ describe("Order integration", () => {
     expect(savedOrder?.status).toBe("FAILED");
     expect(savedOrder?.failureReason).toBe("Unable to fulfil the order");
 
+    // Verify inventory reservation was released.
+    const inventoryAfter = await prisma.inventory.findUnique({
+      where: { id: inventoryId },
+    });
+
+    expect(inventoryAfter?.quantity).toBe(20);
+    expect(inventoryAfter?.reservedQuantity).toBe(0);
+
+    // Verify RELEASE movement.
+    const releaseMovements = await prisma.inventoryMovement.findMany({
+      where: {
+        orderId,
+        type: "RELEASE",
+      },
+    });
+
+    expect(releaseMovements).toHaveLength(1);
+    expect(releaseMovements[0].inventoryId).toBe(inventoryId);
+    expect(releaseMovements[0].quantityChange).toBe(0);
+    expect(releaseMovements[0].reservedChange).toBe(-2);
+
+    // Verify status history.
     const history = await prisma.orderStatusHistory.findMany({
       where: { orderId },
+      orderBy: { createdAt: "asc" },
     });
 
     expect(history).toHaveLength(2);
@@ -1541,6 +1573,7 @@ describe("Order integration", () => {
     expect(history[1].reason).toBe("Unable to fulfil the order");
     expect(history[1].changedByUserId).toBe(adminId);
   });
+
   it("should reject a customer attempting to update order status", async () => {
     const orderResponse = await request(app)
       .post("/api/orders")
