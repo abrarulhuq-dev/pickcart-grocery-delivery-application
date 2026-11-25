@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 
@@ -7,7 +8,6 @@ export class PaymentServiceError extends AppError {
     this.name = "PaymentServiceError";
   }
 }
-
 
 const MAX_PAYMENT_ATTEMPTS = 3;
 
@@ -64,10 +64,7 @@ export async function reservePaymentAttempt({
     }
 
     if (order.paymentStatus === "PAID") {
-      throw new PaymentServiceError(
-        "This order has already been paid",
-        409,
-      );
+      throw new PaymentServiceError("This order has already been paid", 409);
     }
 
     if (order.paymentStatus === "REFUNDED") {
@@ -109,10 +106,7 @@ export async function reservePaymentAttempt({
     const amountPaise = order.total.mul(100).toNumber();
 
     if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
-      throw new PaymentServiceError(
-        "Invalid order payment amount",
-        400,
-      );
+      throw new PaymentServiceError("Invalid order payment amount", 400);
     }
 
     const payment = await tx.payment.create({
@@ -120,6 +114,7 @@ export async function reservePaymentAttempt({
         orderId,
         attemptNumber: attemptCount + 1,
         amountPaise,
+        receipt: randomUUID(),
         currency: "INR",
         gateway: "RAZORPAY",
         status: "CREATING",
