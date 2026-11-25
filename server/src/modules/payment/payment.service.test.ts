@@ -249,5 +249,56 @@ describe("Payment Service", () => {
         keyId: "rzp_test_mock_key",
       });
     });
+
+    it("should reuse an existing payment attempt without creating another Razorpay order", async () => {
+      const existingPayment = {
+        id: "33333333-3333-4333-8333-333333333333",
+        orderId,
+        attemptNumber: 1,
+        amountPaise: 12550,
+        currency: "INR",
+        receipt: "test-receipt",
+        gatewayOrderId: "order_existing_123",
+        status: "CREATED",
+      };
+
+      mocks.paymentFindFirst.mockResolvedValue(existingPayment);
+
+      const result = await createRazorpayOrder({
+        orderId,
+        userId: customerId,
+      });
+
+      expect(mocks.razorpayOrderCreate).not.toHaveBeenCalled();
+      expect(mocks.paymentUpdate).not.toHaveBeenCalled();
+
+      expect(result).toEqual({
+        paymentId: existingPayment.id,
+        orderId,
+        razorpayOrderId: "order_existing_123",
+        amount: 12550,
+        currency: "INR",
+        keyId: "rzp_test_mock_key",
+      });
+    });
+
+    it("should not create another payment attempt when Razorpay order creation fails", async () => {
+      mocks.razorpayOrderCreate.mockRejectedValue(
+        new Error("Razorpay API unavailable"),
+      );
+
+      await expect(
+        createRazorpayOrder({
+          orderId,
+          userId: customerId,
+        }),
+      ).rejects.toMatchObject({
+        message:
+          "Unable to create or save the payment order. Please contact support if the issue persists",
+        statusCode: 502,
+      });
+
+      expect(mocks.paymentUpdate).not.toHaveBeenCalled();
+    });
   });
 });
