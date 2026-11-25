@@ -433,6 +433,7 @@ model Payment {
   gatewayPaymentId   String?              @unique
   amountPaise        Int
   currency           String               @default("INR")
+  receipt            String               @unique
   status             PaymentAttemptStatus @default(CREATED)
   failureCode        String?
   failureDescription String?
