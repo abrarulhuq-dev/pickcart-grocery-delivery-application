@@ -671,6 +671,21 @@ export async function updateOrderStatus(
           select: {
             id: true,
             status: true,
+            items: {
+              select: {
+                id: true,
+                quantity: true,
+                product: {
+                  select: {
+                    inventory: {
+                      select: {
+                        id: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
           },
         });
 
@@ -688,6 +703,51 @@ export async function updateOrderStatus(
         }
 
         const now = new Date();
+
+        if (status === "FAILED") {
+          for (const item of order.items) {
+            const inventory = item.product.inventory;
+
+            if (!inventory) {
+              throw new OrderServiceError(
+                "Inventory not found for an order item",
+                409,
+              );
+            }
+
+            const releasedInventory = await tx.inventory.updateMany({
+              where: {
+                id: inventory.id,
+                reservedQuantity: {
+                  gte: item.quantity,
+                },
+              },
+              data: {
+                reservedQuantity: {
+                  decrement: item.quantity,
+                },
+              },
+            });
+
+            if (releasedInventory.count !== 1) {
+              throw new OrderServiceError(
+                "Unable to release reserved inventory for this order",
+                409,
+              );
+            }
+
+            await tx.inventoryMovement.create({
+              data: {
+                inventoryId: inventory.id,
+                type: "RELEASE",
+                quantityChange: 0,
+                reservedChange: -item.quantity,
+                note: reason ?? "Order marked as failed",
+                orderId: order.id,
+              },
+            });
+          }
+        }
 
         const updatedOrder = await tx.order.update({
           where: {
