@@ -1678,5 +1678,24 @@ describe("Order service", () => {
       expect(mocks.inventoryMovementCreate).not.toHaveBeenCalled();
       expect(mocks.orderUpdate).not.toHaveBeenCalled();
     });
+
+    it("should reject FAILED status when reserved inventory is insufficient", async () => {
+      mocks.inventoryUpdateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        updateOrderStatus(
+          adminId,
+          orderId,
+          "FAILED",
+          "Unable to fulfil the order",
+        ),
+      ).rejects.toMatchObject({
+        message: "Unable to release reserved inventory for this order",
+        statusCode: 409,
+      });
+
+      expect(mocks.inventoryMovementCreate).not.toHaveBeenCalled();
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
   });
 });
