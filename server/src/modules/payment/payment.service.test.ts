@@ -8,15 +8,35 @@ const mocks = vi.hoisted(() => ({
   paymentFindFirst: vi.fn(),
   paymentCount: vi.fn(),
   paymentCreate: vi.fn(),
+  razorpayOrderCreate: vi.fn(),
+  paymentUpdate: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
   prisma: {
     $transaction: mocks.transaction,
+    payment: {
+      update: mocks.paymentUpdate,
+    },
+  },
+}));
+
+vi.mock("../../lib/razorpay.js", () => ({
+  razorpay: {
+    orders: {
+      create: mocks.razorpayOrderCreate,
+    },
+  },
+}));
+
+vi.mock("../../Config/env.js", () => ({
+  env: {
+    RAZORPAY_KEY_ID: "rzp_test_mock_key",
   },
 }));
 
 import {
+  createRazorpayOrder,
   PaymentServiceError,
   reservePaymentAttempt,
 } from "./payment.service.js";
@@ -44,7 +64,7 @@ const onlineOrder = {
   paymentStatus: "PENDING",
 };
 
-describe("reservePaymentAttempt", () => {
+describe("Payment Service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
@@ -60,119 +80,174 @@ describe("reservePaymentAttempt", () => {
       orderId,
       attemptNumber: 1,
       amountPaise: 12550,
+      receipt: "test-receipt",
       currency: "INR",
       gateway: "RAZORPAY",
       status: "CREATING",
     });
-  });
 
-  it("should reserve a new payment attempt", async () => {
-    const result = await reservePaymentAttempt({
-      orderId,
-      userId: customerId,
+    mocks.razorpayOrderCreate.mockResolvedValue({
+      id: "order_razorpay_123",
     });
 
-    expect(mocks.queryRaw).toHaveBeenCalledOnce();
+    mocks.paymentUpdate.mockResolvedValue({
+      id: "33333333-3333-4333-8333-333333333333",
+      orderId,
+      amountPaise: 12550,
+      currency: "INR",
+      receipt: "test-receipt",
+      gatewayOrderId: "order_razorpay_123",
+      status: "CREATED",
+    });
+  });
 
-    expect(mocks.paymentCreate).toHaveBeenCalledWith({
-      data: {
+  describe("reservePaymentAttempt", () => {
+    it("should reserve a new payment attempt", async () => {
+      const result = await reservePaymentAttempt({
+        orderId,
+        userId: customerId,
+      });
+
+      expect(mocks.queryRaw).toHaveBeenCalledOnce();
+
+      expect(mocks.paymentCreate).toHaveBeenCalledWith({
+        data: {
+          orderId,
+          attemptNumber: 1,
+          amountPaise: 12550,
+          receipt: expect.any(String),
+          currency: "INR",
+          gateway: "RAZORPAY",
+          status: "CREATING",
+        },
+      });
+
+      expect(result.isNewAttempt).toBe(true);
+      expect(result.payment.amountPaise).toBe(12550);
+    });
+
+    it("should reuse an existing active attempt", async () => {
+      const activeAttempt = {
+        id: "44444444-4444-4444-8444-444444444444",
         orderId,
         attemptNumber: 1,
-        amountPaise: 12550,
-        receipt: expect.any(String),
+        status: "CREATED",
+      };
+
+      mocks.paymentFindFirst.mockResolvedValue(activeAttempt);
+
+      const result = await reservePaymentAttempt({
+        orderId,
+        userId: customerId,
+      });
+
+      expect(result.payment).toBe(activeAttempt);
+      expect(result.isNewAttempt).toBe(false);
+      expect(mocks.paymentCreate).not.toHaveBeenCalled();
+      expect(mocks.paymentCount).not.toHaveBeenCalled();
+    });
+
+    it("should reject when the order does not exist", async () => {
+      mocks.orderFindFirst.mockResolvedValue(null);
+
+      await expect(
+        reservePaymentAttempt({ orderId, userId: customerId }),
+      ).rejects.toMatchObject({
+        message: "Order not found",
+        statusCode: 404,
+      });
+
+      expect(mocks.paymentCreate).not.toHaveBeenCalled();
+    });
+
+    it("should reject COD orders", async () => {
+      mocks.orderFindFirst.mockResolvedValue({
+        ...onlineOrder,
+        paymentMethod: "COD",
+      });
+
+      await expect(
+        reservePaymentAttempt({ orderId, userId: customerId }),
+      ).rejects.toMatchObject({
+        message: "This order does not use online payment",
+        statusCode: 400,
+      });
+    });
+
+    it("should reject cancelled orders", async () => {
+      mocks.orderFindFirst.mockResolvedValue({
+        ...onlineOrder,
+        status: "CANCELLED",
+      });
+
+      await expect(
+        reservePaymentAttempt({ orderId, userId: customerId }),
+      ).rejects.toBeInstanceOf(PaymentServiceError);
+    });
+
+    it("should reject orders that are already paid", async () => {
+      mocks.orderFindFirst.mockResolvedValue({
+        ...onlineOrder,
+        paymentStatus: "PAID",
+      });
+
+      await expect(
+        reservePaymentAttempt({ orderId, userId: customerId }),
+      ).rejects.toMatchObject({
+        message: "This order has already been paid",
+        statusCode: 409,
+      });
+    });
+
+    it("should reject when the maximum number of attempts is reached", async () => {
+      mocks.paymentCount.mockResolvedValue(3);
+
+      await expect(
+        reservePaymentAttempt({ orderId, userId: customerId }),
+      ).rejects.toMatchObject({
+        message: "Maximum payment attempts reached for this order",
+        statusCode: 409,
+      });
+
+      expect(mocks.paymentCreate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("createRazorpayOrder", () => {
+    it("should create a Razorpay order and update the payment attempt", async () => {
+      const result = await createRazorpayOrder({
+        orderId,
+        userId: customerId,
+      });
+
+      expect(mocks.razorpayOrderCreate).toHaveBeenCalledWith({
+        amount: 12550,
         currency: "INR",
-        gateway: "RAZORPAY",
-        status: "CREATING",
-      },
+        receipt: "test-receipt",
+        notes: {
+          internalPaymentId: "33333333-3333-4333-8333-333333333333",
+          internalOrderId: orderId,
+        },
+      });
+
+      expect(mocks.paymentUpdate).toHaveBeenCalledWith({
+        where: {
+          id: "33333333-3333-4333-8333-333333333333",
+        },
+        data: {
+          gatewayOrderId: "order_razorpay_123",
+          status: "CREATED",
+        },
+      });
+
+      expect(result).toEqual({
+        paymentId: "33333333-3333-4333-8333-333333333333",
+        orderId,
+        razorpayOrderId: "order_razorpay_123",
+        amount: 12550,
+        currency: "INR",
+        keyId: "rzp_test_mock_key",
+      });
     });
-
-    expect(result.isNewAttempt).toBe(true);
-    expect(result.payment.amountPaise).toBe(12550);
-  });
-
-  it("should reuse an existing active attempt", async () => {
-    const activeAttempt = {
-      id: "44444444-4444-4444-8444-444444444444",
-      orderId,
-      attemptNumber: 1,
-      status: "CREATED",
-    };
-
-    mocks.paymentFindFirst.mockResolvedValue(activeAttempt);
-
-    const result = await reservePaymentAttempt({
-      orderId,
-      userId: customerId,
-    });
-
-    expect(result.payment).toBe(activeAttempt);
-    expect(result.isNewAttempt).toBe(false);
-    expect(mocks.paymentCreate).not.toHaveBeenCalled();
-    expect(mocks.paymentCount).not.toHaveBeenCalled();
-  });
-
-  it("should reject when the order does not exist", async () => {
-    mocks.orderFindFirst.mockResolvedValue(null);
-
-    await expect(
-      reservePaymentAttempt({ orderId, userId: customerId }),
-    ).rejects.toMatchObject({
-      message: "Order not found",
-      statusCode: 404,
-    });
-
-    expect(mocks.paymentCreate).not.toHaveBeenCalled();
-  });
-
-  it("should reject COD orders", async () => {
-    mocks.orderFindFirst.mockResolvedValue({
-      ...onlineOrder,
-      paymentMethod: "COD",
-    });
-
-    await expect(
-      reservePaymentAttempt({ orderId, userId: customerId }),
-    ).rejects.toMatchObject({
-      message: "This order does not use online payment",
-      statusCode: 400,
-    });
-  });
-
-  it("should reject cancelled orders", async () => {
-    mocks.orderFindFirst.mockResolvedValue({
-      ...onlineOrder,
-      status: "CANCELLED",
-    });
-
-    await expect(
-      reservePaymentAttempt({ orderId, userId: customerId }),
-    ).rejects.toBeInstanceOf(PaymentServiceError);
-  });
-
-  it("should reject orders that are already paid", async () => {
-    mocks.orderFindFirst.mockResolvedValue({
-      ...onlineOrder,
-      paymentStatus: "PAID",
-    });
-
-    await expect(
-      reservePaymentAttempt({ orderId, userId: customerId }),
-    ).rejects.toMatchObject({
-      message: "This order has already been paid",
-      statusCode: 409,
-    });
-  });
-
-  it("should reject when the maximum number of attempts is reached", async () => {
-    mocks.paymentCount.mockResolvedValue(3);
-
-    await expect(
-      reservePaymentAttempt({ orderId, userId: customerId }),
-    ).rejects.toMatchObject({
-      message: "Maximum payment attempts reached for this order",
-      statusCode: 409,
-    });
-
-    expect(mocks.paymentCreate).not.toHaveBeenCalled();
   });
 });
