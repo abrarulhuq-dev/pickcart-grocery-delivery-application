@@ -1314,8 +1314,8 @@ describe("Order integration", () => {
     expect(order.status).toBe("PLACED");
   });
 
-  it("should roll back inventory and order changes when RELEASE movement creation fails", async () => {
-    // First, create a normal order.
+  it("should roll back inventory and order changes when FAILED movement creation fails", async () => {
+    // Create a normal order.
     const orderResponse = await request(app)
       .post("/api/orders")
       .set("Authorization", `Bearer ${customerToken}`)
@@ -1330,11 +1330,11 @@ describe("Order integration", () => {
 
     // Generate unique PostgreSQL function and trigger names.
     const suffix = randomUUID().replace(/-/g, "");
-    const functionName = `test_fail_release_${suffix}`;
-    const triggerName = `test_fail_release_trigger_${suffix}`;
+    const functionName = `test_fail_admin_release_${suffix}`;
+    const triggerName = `test_fail_admin_release_trigger_${suffix}`;
 
     try {
-      // Create a temporary failure trigger for RELEASE movements.
+      // Reject RELEASE inventory movements.
       await prisma.$executeRawUnsafe(`
       CREATE FUNCTION "${functionName}"()
       RETURNS trigger AS $$
@@ -1355,17 +1355,18 @@ describe("Order integration", () => {
       EXECUTE FUNCTION "${functionName}"();
     `);
 
-      // Attempt cancellation. The trigger should cause the transaction to fail.
+      // Attempt to mark the order as FAILED.
       const response = await request(app)
-        .patch(`/api/orders/${orderId}/cancel`)
-        .set("Authorization", `Bearer ${customerToken}`)
+        .patch(`/api/orders/${orderId}/status`)
+        .set("Authorization", `Bearer ${adminToken}`)
         .send({
+          status: "FAILED",
           reason: "Testing transaction rollback",
         });
 
       expect(response.status).toBe(500);
 
-      // Verify that inventory changes were rolled back.
+      // Verify inventory reservation was rolled back.
       const inventory = await prisma.inventory.findUnique({
         where: { id: inventoryId },
       });
@@ -1373,16 +1374,16 @@ describe("Order integration", () => {
       expect(inventory?.quantity).toBe(20);
       expect(inventory?.reservedQuantity).toBe(2);
 
-      // Verify that the order was not cancelled.
+      // Verify the order was not marked as FAILED.
       const order = await prisma.order.findUnique({
         where: { id: orderId },
       });
 
       expect(order?.status).toBe("PLACED");
-      expect(order?.cancellationReason).toBeNull();
-      expect(order?.cancelledAt).toBeNull();
+      expect(order?.failureReason).toBeNull();
+      expect(order?.failedAt).toBeNull();
 
-      // Verify that no RELEASE movement was committed.
+      // Verify no RELEASE movement was committed.
       const releaseMovement = await prisma.inventoryMovement.findFirst({
         where: {
           orderId,
