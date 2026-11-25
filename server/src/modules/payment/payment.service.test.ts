@@ -1,4 +1,3 @@
-
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "../../../generated/prisma/client.js";
 
@@ -80,6 +79,7 @@ describe("reservePaymentAttempt", () => {
         orderId,
         attemptNumber: 1,
         amountPaise: 12550,
+        receipt: expect.any(String),
         currency: "INR",
         gateway: "RAZORPAY",
         status: "CREATING",
