@@ -1646,5 +1646,37 @@ describe("Order service", () => {
         statusCode: 409,
       });
     });
+
+    it("should reject FAILED status when an order item has no inventory", async () => {
+      mocks.orderFindUnique.mockResolvedValue({
+        id: orderId,
+        status: "PLACED",
+        items: [
+          {
+            id: "item-123",
+            quantity: 2,
+            product: {
+              inventory: null,
+            },
+          },
+        ],
+      });
+
+      await expect(
+        updateOrderStatus(
+          adminId,
+          orderId,
+          "FAILED",
+          "Unable to fulfil the order",
+        ),
+      ).rejects.toMatchObject({
+        message: "Inventory not found for an order item",
+        statusCode: 409,
+      });
+
+      expect(mocks.inventoryUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.inventoryMovementCreate).not.toHaveBeenCalled();
+      expect(mocks.orderUpdate).not.toHaveBeenCalled();
+    });
   });
 });
