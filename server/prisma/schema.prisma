@@ -73,6 +73,7 @@ enum PaymentGateway {
 }
 
 enum PaymentAttemptStatus {
+  CREATING
   CREATED
   AUTHORIZED
   CAPTURED
