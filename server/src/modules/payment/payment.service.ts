@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
+import { razorpay } from "../../lib/razorpay.js";
+import { env } from "../../Config/env.js";
 
 export class PaymentServiceError extends AppError {
   constructor(message: string, statusCode: number) {
@@ -12,6 +14,11 @@ export class PaymentServiceError extends AppError {
 const MAX_PAYMENT_ATTEMPTS = 3;
 
 type ReservePaymentAttemptInput = {
+  orderId: string;
+  userId: string;
+};
+
+type CreateRazorpayOrderInput = {
   orderId: string;
   userId: string;
 };
@@ -128,3 +135,81 @@ export async function reservePaymentAttempt({
     };
   });
 }
+
+
+
+
+export async function createRazorpayOrder({
+  orderId,
+  userId,
+}: CreateRazorpayOrderInput) {
+  const reservation = await reservePaymentAttempt({
+    orderId,
+    userId,
+  });
+
+  const { payment, order } = reservation;
+
+  // An existing attempt must already have a gateway order
+  // before it can be reused for Checkout.
+  if (!reservation.isNewAttempt) {
+    if (payment.status === "CREATING" || !payment.gatewayOrderId) {
+      throw new PaymentServiceError(
+        "Payment attempt is still being processed. Please try again shortly",
+        409,
+      );
+    }
+
+    return {
+      paymentId: payment.id,
+      orderId: order.id,
+      razorpayOrderId: payment.gatewayOrderId,
+      amount: payment.amountPaise,
+      currency: payment.currency,
+      keyId: env.RAZORPAY_KEY_ID,
+    };
+  }
+
+  try {
+    const razorpayOrder = await razorpay.orders.create({
+      amount: payment.amountPaise,
+      currency: payment.currency,
+      receipt: payment.receipt,
+      notes: {
+        internalPaymentId: payment.id,
+        internalOrderId: order.id,
+      },
+    });
+
+    const updatedPayment = await prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        gatewayOrderId: razorpayOrder.id,
+        status: "CREATED",
+      },
+    });
+
+    return {
+      paymentId: updatedPayment.id,
+      orderId: order.id,
+      razorpayOrderId: razorpayOrder.id,
+      amount: updatedPayment.amountPaise,
+      currency: updatedPayment.currency,
+      keyId: env.RAZORPAY_KEY_ID,
+    };
+  } catch (error) {
+    // If the gateway order was created but saving it failed,
+    // keep CREATING so we don't accidentally create another order.
+    if (error instanceof PaymentServiceError) {
+      throw error;
+    }
+
+    // A failure before a gateway order is persisted needs
+    // reconciliation; do not silently allow another attempt.
+    throw new PaymentServiceError(
+      "Unable to create or save the payment order. Please contact support if the issue persists",
+      502,
+    );
+  }
+}
+
