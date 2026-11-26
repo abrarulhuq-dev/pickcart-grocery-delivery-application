@@ -26,7 +26,7 @@ vi.mock("../../lib/razorpay.js", () => ({
   razorpay: {
     orders: {
       create: mocks.razorpayOrderCreate,
-       all: mocks.razorpayOrderAll,
+      all: mocks.razorpayOrderAll,
     },
   },
 }));
@@ -103,8 +103,8 @@ describe("Payment Service", () => {
     });
 
     mocks.razorpayOrderAll.mockResolvedValue({
-  items: [],
-});
+      items: [],
+    });
   });
 
   describe("reservePaymentAttempt", () => {
@@ -306,5 +306,53 @@ describe("Payment Service", () => {
 
       expect(mocks.paymentUpdate).not.toHaveBeenCalled();
     });
+    it("should recover an existing Razorpay order using its receipt", async () => {
+      const existingPayment = {
+        id: "33333333-3333-4333-8333-333333333333",
+        orderId,
+        attemptNumber: 1,
+        amountPaise: 12550,
+        currency: "INR",
+        receipt: "test-receipt",
+        gatewayOrderId: null,
+        status: "CREATING",
+      };
+
+      mocks.paymentFindFirst.mockResolvedValue(existingPayment);
+
+      mocks.razorpayOrderAll.mockResolvedValue({
+        items: [
+          {
+            id: "order_recovered_123",
+            receipt: "test-receipt",
+            amount: 12550,
+            currency: "INR",
+          },
+        ],
+      });
+
+      const result = await createRazorpayOrder({
+        orderId,
+        userId: customerId,
+      });
+
+      expect(mocks.razorpayOrderAll).toHaveBeenCalledWith({
+        receipt: "test-receipt",
+        count: 1,
+      });
+
+      expect(mocks.paymentUpdate).toHaveBeenCalledWith({
+        where: { id: existingPayment.id },
+        data: {
+          gatewayOrderId: "order_recovered_123",
+          status: "CREATED",
+        },
+      });
+
+      expect(result.razorpayOrderId).toBe("order_recovered_123");
+      expect(mocks.razorpayOrderCreate).not.toHaveBeenCalled();
+    });
+
+    
   });
 });
