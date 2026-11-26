@@ -189,12 +189,27 @@ export async function createRazorpayOrder({
           );
         }
 
-        const updatedPayment = await prisma.payment.update({
-          where: { id: payment.id },
+        const updateResult = await prisma.payment.updateMany({
+          where: {
+            id: payment.id,
+            status: "CREATING",
+            gatewayOrderId: null,
+          },
           data: {
             gatewayOrderId: recoveredOrder.id,
             status: "CREATED",
           },
+        });
+
+        if (updateResult.count !== 1) {
+          throw new PaymentServiceError(
+            "Payment attempt changed while it was being recovered. Please retry",
+            409,
+          );
+        }
+
+        const updatedPayment = await prisma.payment.findUniqueOrThrow({
+          where: { id: payment.id },
         });
 
         return {
