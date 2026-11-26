@@ -29,6 +29,36 @@ type VerifyGatewayPaymentInput = {
   body: VerifyPaymentInput;
 };
 
+type CapturePaymentInput = {
+  paymentId: string;
+  razorpayPaymentId: string;
+};
+
+function verifyRazorpaySignature(
+  razorpayOrderId: string,
+  razorpayPaymentId: string,
+  signature: string,
+): boolean {
+  const expectedSignature = createHmac(
+    "sha256",
+    env.RAZORPAY_KEY_SECRET,
+  )
+    .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+    .digest("hex");
+
+  const expectedBuffer = Buffer.from(expectedSignature, "hex");
+  const receivedBuffer = Buffer.from(signature, "hex");
+
+  if (
+    receivedBuffer.length !== expectedBuffer.length ||
+    !/^[a-fA-F0-9]+$/.test(signature)
+  ) {
+    return false;
+  }
+
+  return timingSafeEqual(expectedBuffer, receivedBuffer);
+}
+
 export async function reservePaymentAttempt({
   orderId,
   userId,
@@ -285,34 +315,7 @@ export async function createRazorpayOrder({
 }
 
 
-function verifyRazorpaySignature(
-  razorpayOrderId: string,
-  razorpayPaymentId: string,
-  signature: string,
-): boolean {
-  const expectedSignature = createHmac(
-    "sha256",
-    env.RAZORPAY_KEY_SECRET,
-  )
-    .update(`${razorpayOrderId}|${razorpayPaymentId}`)
-    .digest("hex");
-
-  const expectedBuffer = Buffer.from(expectedSignature, "hex");
-  const receivedBuffer = Buffer.from(signature, "hex");
-
-  if (
-    receivedBuffer.length !== expectedBuffer.length ||
-    !/^[a-fA-F0-9]+$/.test(signature)
-  ) {
-    return false;
-  }
-
-  return timingSafeEqual(expectedBuffer, receivedBuffer);
-}
-
-
-
-async function fetchAndValidateGatewayPayment({
+export async function fetchAndValidateGatewayPayment({
   userId,
   body,
 }: VerifyGatewayPaymentInput) {
@@ -400,4 +403,100 @@ async function fetchAndValidateGatewayPayment({
     payment,
     gatewayPayment,
   };
+}
+
+
+export async function markPaymentAsCaptured({
+  paymentId,
+  razorpayPaymentId,
+}: CapturePaymentInput) {
+  return prisma.$transaction(async (tx) => {
+    const payment = await tx.payment.findUnique({
+      where: { id: paymentId },
+      include: {
+        order: {
+          select: {
+            id: true,
+            paymentStatus: true,
+          },
+        },
+      },
+    });
+
+    if (!payment) {
+      throw new PaymentServiceError("Payment attempt not found", 404);
+    }
+
+    // Idempotency: this exact payment has already been processed.
+    if (
+      payment.status === "CAPTURED" &&
+      payment.gatewayPaymentId === razorpayPaymentId &&
+      payment.order.paymentStatus === "PAID"
+    ) {
+      return {
+        payment,
+        alreadyProcessed: true,
+      };
+    }
+
+    // Only an unpaid attempt can transition to CAPTURED.
+    const paymentUpdate = await tx.payment.updateMany({
+      where: {
+        id: paymentId,
+        status: {
+          in: ["CREATED", "AUTHORIZED"],
+        },
+        gatewayPaymentId: null,
+      },
+      data: {
+        gatewayPaymentId: razorpayPaymentId,
+        status: "CAPTURED",
+      },
+    });
+
+    if (paymentUpdate.count !== 1) {
+      throw new PaymentServiceError(
+        "Payment attempt has already been processed or changed",
+        409,
+      );
+    }
+
+    // Mark the order paid, but never pay a cancelled or failed order.
+    const orderUpdate = await tx.order.updateMany({
+      where: {
+        id: payment.order.id,
+        paymentStatus: "PENDING",
+        status: {
+          notIn: ["CANCELLED", "FAILED"],
+        },
+      },
+      data: {
+        paymentStatus: "PAID",
+      },
+    });
+
+    if (orderUpdate.count !== 1) {
+      throw new PaymentServiceError(
+        "Order cannot be marked as paid",
+        409,
+      );
+    }
+
+    const updatedPayment = await tx.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+      include: {
+        order: {
+          select: {
+            id: true,
+            paymentStatus: true,
+          },
+        },
+      },
+    });
+
+    return {
+      payment: updatedPayment,
+      alreadyProcessed: false,
+    };
+  });
 }
