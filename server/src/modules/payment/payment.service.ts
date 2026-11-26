@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import { razorpay } from "../../lib/razorpay.js";
 import { env } from "../../Config/env.js";
+import { VerifyPaymentInput } from "./payment.validation.js";
 
 export class PaymentServiceError extends AppError {
   constructor(message: string, statusCode: number) {
@@ -21,6 +22,11 @@ type ReservePaymentAttemptInput = {
 type CreateRazorpayOrderInput = {
   orderId: string;
   userId: string;
+};
+
+type VerifyGatewayPaymentInput = {
+  userId: string;
+  body: VerifyPaymentInput;
 };
 
 export async function reservePaymentAttempt({
@@ -302,4 +308,96 @@ function verifyRazorpaySignature(
   }
 
   return timingSafeEqual(expectedBuffer, receivedBuffer);
+}
+
+
+
+async function fetchAndValidateGatewayPayment({
+  userId,
+  body,
+}: VerifyGatewayPaymentInput) {
+  const {
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature,
+  } = body;
+
+  // 1. Find the payment attempt belonging to this customer.
+  const payment = await prisma.payment.findFirst({
+    where: {
+      gatewayOrderId: razorpay_order_id,
+      order: {
+        userId,
+      },
+    },
+    include: {
+      order: {
+        select: {
+          id: true,
+          status: true,
+          paymentStatus: true,
+        },
+      },
+    },
+  });
+
+  if (!payment) {
+    throw new PaymentServiceError(
+      "Payment attempt not found",
+      404,
+    );
+  }
+
+  // 2. Verify the checkout signature.
+  const isValidSignature = verifyRazorpaySignature(
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature,
+  );
+
+  if (!isValidSignature) {
+    throw new PaymentServiceError(
+      "Invalid payment signature",
+      400,
+    );
+  }
+
+  // 3. Fetch payment details directly from Razorpay.
+  let gatewayPayment;
+
+  try {
+    gatewayPayment = await razorpay.payments.fetch(
+      razorpay_payment_id,
+    );
+  } catch {
+    throw new PaymentServiceError(
+      "Unable to verify payment with Razorpay",
+      502,
+    );
+  }
+
+  // 4. Verify that the gateway payment belongs to our attempt.
+  if (
+    gatewayPayment.order_id !== payment.gatewayOrderId ||
+    gatewayPayment.amount !== payment.amountPaise ||
+    gatewayPayment.currency !== payment.currency
+  ) {
+    throw new PaymentServiceError(
+      "Payment details do not match our records",
+      409,
+    );
+  }
+
+  // 5. Only a captured payment is considered successful.
+  if (gatewayPayment.status !== "captured") {
+    throw new PaymentServiceError(
+      "Payment has not been captured",
+      409,
+    );
+  }
+
+  return {
+    payment,
+    gatewayPayment,
+  };
 }
