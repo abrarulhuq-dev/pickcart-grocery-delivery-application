@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   paymentCreate: vi.fn(),
   razorpayOrderCreate: vi.fn(),
   paymentUpdate: vi.fn(),
+  razorpayOrderAll: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -25,6 +26,7 @@ vi.mock("../../lib/razorpay.js", () => ({
   razorpay: {
     orders: {
       create: mocks.razorpayOrderCreate,
+       all: mocks.razorpayOrderAll,
     },
   },
 }));
@@ -99,6 +101,10 @@ describe("Payment Service", () => {
       gatewayOrderId: "order_razorpay_123",
       status: "CREATED",
     });
+
+    mocks.razorpayOrderAll.mockResolvedValue({
+  items: [],
+});
   });
 
   describe("reservePaymentAttempt", () => {

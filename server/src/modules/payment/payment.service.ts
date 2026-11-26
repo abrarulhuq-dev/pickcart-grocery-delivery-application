@@ -136,9 +136,6 @@ export async function reservePaymentAttempt({
   });
 }
 
-
-
-
 export async function createRazorpayOrder({
   orderId,
   userId,
@@ -153,21 +150,74 @@ export async function createRazorpayOrder({
   // An existing attempt must already have a gateway order
   // before it can be reused for Checkout.
   if (!reservation.isNewAttempt) {
-    if (payment.status === "CREATING" || !payment.gatewayOrderId) {
-      throw new PaymentServiceError(
-        "Payment attempt is still being processed. Please try again shortly",
-        409,
-      );
+    if (payment.gatewayOrderId) {
+      return {
+        paymentId: payment.id,
+        orderId: order.id,
+        razorpayOrderId: payment.gatewayOrderId,
+        amount: payment.amountPaise,
+        currency: payment.currency,
+        keyId: env.RAZORPAY_KEY_ID,
+      };
     }
 
-    return {
-      paymentId: payment.id,
-      orderId: order.id,
-      razorpayOrderId: payment.gatewayOrderId,
-      amount: payment.amountPaise,
-      currency: payment.currency,
-      keyId: env.RAZORPAY_KEY_ID,
-    };
+    if (payment.status === "CREATING") {
+      try {
+        const existingOrders = await razorpay.orders.all({
+          receipt: payment.receipt,
+          count: 1,
+        });
+
+        const recoveredOrder = existingOrders.items.find(
+          (gatewayOrder) => gatewayOrder.receipt === payment.receipt,
+        );
+
+        if (!recoveredOrder) {
+          throw new PaymentServiceError(
+            "Payment order is still being processed. Please try again shortly",
+            409,
+          );
+        }
+
+        if (
+          recoveredOrder.amount !== payment.amountPaise ||
+          recoveredOrder.currency !== payment.currency
+        ) {
+          throw new PaymentServiceError(
+            "Payment order details do not match",
+            409,
+          );
+        }
+
+        const updatedPayment = await prisma.payment.update({
+          where: { id: payment.id },
+          data: {
+            gatewayOrderId: recoveredOrder.id,
+            status: "CREATED",
+          },
+        });
+
+        return {
+          paymentId: updatedPayment.id,
+          orderId: order.id,
+          razorpayOrderId: recoveredOrder.id,
+          amount: updatedPayment.amountPaise,
+          currency: updatedPayment.currency,
+          keyId: env.RAZORPAY_KEY_ID,
+        };
+      } catch (error) {
+        if (error instanceof PaymentServiceError) {
+          throw error;
+        }
+
+        throw new PaymentServiceError(
+          "Unable to recover the payment order. Please try again shortly",
+          502,
+        );
+      }
+    }
+
+    throw new PaymentServiceError("Payment attempt cannot be reused", 409);
   }
 
   try {
@@ -212,4 +262,3 @@ export async function createRazorpayOrder({
     );
   }
 }
-
