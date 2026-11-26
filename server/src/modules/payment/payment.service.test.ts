@@ -353,6 +353,31 @@ describe("Payment Service", () => {
       expect(mocks.razorpayOrderCreate).not.toHaveBeenCalled();
     });
 
-    
+    it("should not create another Razorpay order when recovery finds no match", async () => {
+  mocks.paymentFindFirst.mockResolvedValue({
+    id: "33333333-3333-4333-8333-333333333333",
+    orderId,
+    attemptNumber: 1,
+    amountPaise: 12550,
+    currency: "INR",
+    receipt: "test-receipt",
+    gatewayOrderId: null,
+    status: "CREATING",
+  });
+
+  mocks.razorpayOrderAll.mockResolvedValue({
+    items: [],
+  });
+
+  await expect(
+    createRazorpayOrder({ orderId, userId: customerId }),
+  ).rejects.toMatchObject({
+    message: "Payment order is still being processed. Please try again shortly",
+    statusCode: 409,
+  });
+
+  expect(mocks.razorpayOrderCreate).not.toHaveBeenCalled();
+  expect(mocks.paymentUpdate).not.toHaveBeenCalled();
+});
   });
 });
