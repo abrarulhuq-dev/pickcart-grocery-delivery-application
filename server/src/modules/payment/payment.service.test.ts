@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   razorpayOrderAll: vi.fn(),
   paymentUpdateMany: vi.fn(),
   paymentFindUniqueOrThrow: vi.fn(),
+  razorpayPaymentFetch: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -31,6 +32,9 @@ vi.mock("../../lib/razorpay.js", () => ({
     orders: {
       create: mocks.razorpayOrderCreate,
       all: mocks.razorpayOrderAll,
+    },
+    payments: {
+      fetch: mocks.razorpayPaymentFetch,
     },
   },
 }));
