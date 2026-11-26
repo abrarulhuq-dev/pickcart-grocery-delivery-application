@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   razorpayOrderCreate: vi.fn(),
   paymentUpdate: vi.fn(),
   razorpayOrderAll: vi.fn(),
+  paymentUpdateMany: vi.fn(),
+  paymentFindUniqueOrThrow: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -18,6 +20,8 @@ vi.mock("../../lib/prisma.js", () => ({
     $transaction: mocks.transaction,
     payment: {
       update: mocks.paymentUpdate,
+      updateMany: mocks.paymentUpdateMany,
+      findUniqueOrThrow: mocks.paymentFindUniqueOrThrow,
     },
   },
 }));
@@ -104,6 +108,16 @@ describe("Payment Service", () => {
 
     mocks.razorpayOrderAll.mockResolvedValue({
       items: [],
+    });
+
+    mocks.paymentUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.paymentFindUniqueOrThrow.mockResolvedValue({
+      id: "33333333-3333-4333-8333-333333333333",
+      orderId,
+      amountPaise: 12550,
+      currency: "INR",
+      gatewayOrderId: "order_recovered_123",
+      status: "CREATED",
     });
   });
 
@@ -341,8 +355,12 @@ describe("Payment Service", () => {
         count: 1,
       });
 
-      expect(mocks.paymentUpdate).toHaveBeenCalledWith({
-        where: { id: existingPayment.id },
+      expect(mocks.paymentUpdateMany).toHaveBeenCalledWith({
+        where: {
+          id: existingPayment.id,
+          status: "CREATING",
+          gatewayOrderId: null,
+        },
         data: {
           gatewayOrderId: "order_recovered_123",
           status: "CREATED",
