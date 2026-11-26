@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import { razorpay } from "../../lib/razorpay.js";
@@ -276,4 +276,30 @@ export async function createRazorpayOrder({
       502,
     );
   }
+}
+
+
+function verifyRazorpaySignature(
+  razorpayOrderId: string,
+  razorpayPaymentId: string,
+  signature: string,
+): boolean {
+  const expectedSignature = createHmac(
+    "sha256",
+    env.RAZORPAY_KEY_SECRET,
+  )
+    .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+    .digest("hex");
+
+  const expectedBuffer = Buffer.from(expectedSignature, "hex");
+  const receivedBuffer = Buffer.from(signature, "hex");
+
+  if (
+    receivedBuffer.length !== expectedBuffer.length ||
+    !/^[a-fA-F0-9]+$/.test(signature)
+  ) {
+    return false;
+  }
+
+  return timingSafeEqual(expectedBuffer, receivedBuffer);
 }
