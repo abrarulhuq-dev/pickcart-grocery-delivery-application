@@ -583,5 +583,27 @@ describe("Payment Service", () => {
         alreadyProcessed: false,
       });
     });
+
+    it("should reject an invalid Razorpay signature", async () => {
+      mocks.paymentFindFirst.mockResolvedValue(payment);
+
+      await expect(
+        verifyPayment({
+          userId,
+          body: {
+            razorpay_order_id: razorpayOrderId,
+            razorpay_payment_id: razorpayPaymentId,
+            razorpay_signature: "invalid_signature",
+          },
+        }),
+      ).rejects.toMatchObject({
+        message: "Invalid payment signature",
+        statusCode: 400,
+      });
+
+      expect(mocks.razorpayPaymentFetch).not.toHaveBeenCalled();
+      expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
+    });
   });
 });
