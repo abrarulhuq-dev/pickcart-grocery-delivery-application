@@ -1,0 +1,267 @@
+
+import { randomUUID } from "node:crypto";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import request from "supertest";
+
+const razorpayMocks = vi.hoisted(() => ({
+  ordersCreate: vi.fn(),
+  ordersAll: vi.fn(),
+  paymentsFetch: vi.fn(),
+}));
+
+vi.mock("../lib/razorpay.js", () => ({
+  razorpay: {
+    orders: {
+      create: razorpayMocks.ordersCreate,
+      all: razorpayMocks.ordersAll,
+    },
+    payments: {
+      fetch: razorpayMocks.paymentsFetch,
+    },
+  },
+}));
+
+import app from "../app.js";
+import { prisma } from "../lib/prisma.js";
+
+describe("Payment integration", () => {
+  const customerEmail = `payment-customer-${randomUUID()}@test.com`;
+  const password = "TestPassword123!";
+
+  let customerToken: string;
+  let customerId: string;
+
+  let addressId: string;
+  let productId: string;
+  let inventoryId: string;
+
+  async function cleanupTestData() {
+    if (!customerId) return;
+
+    // Payments must be deleted before their related orders.
+    await prisma.payment.deleteMany({
+      where: {
+        order: { userId: customerId },
+      },
+    });
+
+    await prisma.order.deleteMany({
+      where: { userId: customerId },
+    });
+
+    await prisma.inventoryMovement.deleteMany({
+      where: { inventoryId },
+    });
+
+    await prisma.cart.deleteMany({
+      where: { userId: customerId },
+    });
+
+    await prisma.inventory.deleteMany({
+      where: { productId },
+    });
+
+    await prisma.product.deleteMany({
+      where: { id: productId },
+    });
+
+    await prisma.address.deleteMany({
+      where: { userId: customerId },
+    });
+  }
+
+  beforeAll(async () => {
+    await prisma.$connect();
+
+    await request(app)
+      .post("/api/auth/register")
+      .send({
+        name: "Payment Test Customer",
+        email: customerEmail,
+        password,
+      })
+      .expect(201);
+
+    const login = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: customerEmail,
+        password,
+      })
+      .expect(200);
+
+    customerToken = login.body.data.accessToken;
+
+    const customer = await prisma.user.findUniqueOrThrow({
+      where: { email: customerEmail },
+      select: { id: true },
+    });
+
+    customerId = customer.id;
+  });
+
+  beforeEach(async () => {
+    await cleanupTestData();
+    vi.clearAllMocks();
+
+    const address = await prisma.address.create({
+      data: {
+        userId: customerId,
+        label: "Home",
+        recipientName: "Payment Test Customer",
+        phone: "+919876543210",
+        addressLine1: "123 Main Street",
+        city: "Thiruvananthapuram",
+        state: "Kerala",
+        postalCode: "695001",
+        country: "India",
+        isDefault: true,
+      },
+    });
+
+    addressId = address.id;
+
+    const product = await prisma.product.create({
+      data: {
+        name: "Payment Integration Product",
+        slug: `payment-product-${randomUUID()}`,
+        sku: `PAY-${randomUUID()}`,
+        description: "Product for payment integration testing",
+        brand: "Test Brand",
+        price: "125.50",
+        unitValue: "500.000",
+        unit: "GRAM",
+        status: "ACTIVE",
+      },
+    });
+
+    productId = product.id;
+
+    const inventory = await prisma.inventory.create({
+      data: {
+        productId,
+        quantity: 20,
+        reservedQuantity: 0,
+      },
+    });
+
+    inventoryId = inventory.id;
+
+    const cart = await prisma.cart.create({
+      data: { userId: customerId },
+    });
+
+    await prisma.cartItem.create({
+      data: {
+        cartId: cart.id,
+        productId,
+        quantity: 2,
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await cleanupTestData();
+  });
+
+  afterAll(async () => {
+    await cleanupTestData();
+
+    await prisma.user.deleteMany({
+      where: { id: customerId },
+    });
+
+    await prisma.$disconnect();
+  });
+
+  it("should create a Razorpay order for an ONLINE order", async () => {
+    // Arrange: create a real ONLINE order through our API.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      })
+      .expect(201);
+
+    const orderId = orderResponse.body.data.id;
+
+    expect(orderResponse.body.data.paymentStatus).toBe("PENDING");
+
+    // Mock only Razorpay's external API.
+    razorpayMocks.ordersCreate.mockImplementation(async (input) => ({
+      id: "order_gateway_test_123",
+      amount: input.amount,
+      currency: input.currency,
+      receipt: input.receipt,
+    }));
+
+    // Act: request payment order creation.
+    const response = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(200);
+
+    // Assert: API response.
+    expect(response.body.success).toBe(true);
+
+    expect(response.body.data).toMatchObject({
+      orderId,
+      razorpayOrderId: "order_gateway_test_123",
+      amount: 25100,
+      currency: "INR",
+    });
+
+    expect(response.body.data.paymentId).toBeTruthy();
+    expect(response.body.data.keyId).toBeTruthy();
+
+    // Assert: Razorpay received the database-derived amount.
+    expect(razorpayMocks.ordersCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 25100,
+        currency: "INR",
+        receipt: expect.any(String),
+        notes: expect.objectContaining({
+          internalOrderId: orderId,
+          internalPaymentId: expect.any(String),
+        }),
+      }),
+    );
+
+    // Assert: payment attempt was persisted in PostgreSQL.
+    const payment = await prisma.payment.findUniqueOrThrow({
+      where: { id: response.body.data.paymentId },
+    });
+
+    expect(payment).toMatchObject({
+      orderId,
+      attemptNumber: 1,
+      gateway: "RAZORPAY",
+      gatewayOrderId: "order_gateway_test_123",
+      amountPaise: 25100,
+      currency: "INR",
+      status: "CREATED",
+    });
+
+    expect(payment.receipt).toBeTruthy();
+
+    // Creating a gateway order must not mark the order as paid.
+    const savedOrder = await prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+    });
+
+    expect(savedOrder.paymentStatus).toBe("PENDING");
+  });
+
+  
+});
