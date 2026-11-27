@@ -685,5 +685,53 @@ describe("Payment Service", () => {
       expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
       expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
     });
+
+
+it("should handle an already processed payment idempotently", async () => {
+  const capturedPayment = {
+    ...payment,
+    status: "CAPTURED",
+    gatewayPaymentId: razorpayPaymentId,
+    order: {
+      ...payment.order,
+      paymentStatus: "PAID",
+    },
+  };
+
+  mocks.paymentFindFirst.mockResolvedValue(capturedPayment);
+
+  mocks.razorpayPaymentFetch.mockResolvedValue({
+    id: razorpayPaymentId,
+    order_id: razorpayOrderId,
+    amount: 25000,
+    currency: "INR",
+    status: "captured",
+  });
+
+  mocks.paymentFindUnique
+    .mockResolvedValueOnce({ orderId })
+    .mockResolvedValueOnce(capturedPayment);
+
+  const result = await verifyPayment({
+    userId,
+    body: {
+      razorpay_order_id: razorpayOrderId,
+      razorpay_payment_id: razorpayPaymentId,
+      razorpay_signature: signature,
+    },
+  });
+
+  expect(result).toEqual({
+    orderId,
+    paymentId,
+    paymentStatus: "CAPTURED",
+    orderPaymentStatus: "PAID",
+    alreadyProcessed: true,
+  });
+
+  expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
+  expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
+});
+
   });
 });
