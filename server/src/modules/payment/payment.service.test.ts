@@ -14,12 +14,18 @@ const mocks = vi.hoisted(() => ({
   paymentUpdateMany: vi.fn(),
   paymentFindUniqueOrThrow: vi.fn(),
   razorpayPaymentFetch: vi.fn(),
+  paymentFindUnique: vi.fn(),
+  orderUpdateMany: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
   prisma: {
     $transaction: mocks.transaction,
     payment: {
+      findFirst: mocks.paymentFindFirst,
+      findUnique: mocks.paymentFindUnique,
+      count: mocks.paymentCount,
+      create: mocks.paymentCreate,
       update: mocks.paymentUpdate,
       updateMany: mocks.paymentUpdateMany,
       findUniqueOrThrow: mocks.paymentFindUniqueOrThrow,
@@ -42,6 +48,7 @@ vi.mock("../../lib/razorpay.js", () => ({
 vi.mock("../../Config/env.js", () => ({
   env: {
     RAZORPAY_KEY_ID: "rzp_test_mock_key",
+    RAZORPAY_KEY_SECRET: "test_secret",
   },
 }));
 
@@ -49,17 +56,26 @@ import {
   createRazorpayOrder,
   PaymentServiceError,
   reservePaymentAttempt,
+  verifyPayment,
 } from "./payment.service.js";
+import { createHmac } from "node:crypto";
 
 const tx = {
   $queryRaw: mocks.queryRaw,
+
   order: {
     findFirst: mocks.orderFindFirst,
+    updateMany: mocks.orderUpdateMany,
   },
+
   payment: {
     findFirst: mocks.paymentFindFirst,
+    findUnique: mocks.paymentFindUnique,
     count: mocks.paymentCount,
     create: mocks.paymentCreate,
+    update: mocks.paymentUpdate,
+    updateMany: mocks.paymentUpdateMany,
+    findUniqueOrThrow: mocks.paymentFindUniqueOrThrow,
   },
 };
 
@@ -435,6 +451,137 @@ describe("Payment Service", () => {
 
       expect(mocks.paymentUpdate).not.toHaveBeenCalled();
       expect(mocks.razorpayOrderCreate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("verifyPayment", () => {
+    const userId = "customer-user-id";
+    const orderId = "order-id";
+    const paymentId = "payment-attempt-id";
+    const razorpayOrderId = "order_gateway_123";
+    const razorpayPaymentId = "pay_gateway_123";
+
+    const signature = createHmac("sha256", "test_secret")
+      .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+      .digest("hex");
+
+    const payment = {
+      id: paymentId,
+      orderId,
+      gatewayOrderId: razorpayOrderId,
+      amountPaise: 25000,
+      currency: "INR",
+      status: "CREATED",
+      gatewayPaymentId: null,
+      order: {
+        id: orderId,
+        status: "PLACED",
+        paymentStatus: "PENDING",
+      },
+    };
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+    });
+
+    it("should verify and capture a successful payment", async () => {
+      mocks.paymentFindFirst.mockResolvedValue(payment);
+
+      mocks.razorpayPaymentFetch.mockResolvedValue({
+        id: razorpayPaymentId,
+        order_id: razorpayOrderId,
+        amount: 25000,
+        currency: "INR",
+        status: "captured",
+      });
+
+      mocks.paymentFindUnique
+        .mockResolvedValueOnce({
+          orderId,
+        })
+        .mockResolvedValueOnce(payment);
+
+      mocks.paymentUpdateMany.mockResolvedValue({
+        count: 1,
+      });
+
+      mocks.orderUpdateMany.mockResolvedValue({
+        count: 1,
+      });
+
+      mocks.paymentFindUniqueOrThrow.mockResolvedValue({
+        ...payment,
+        status: "CAPTURED",
+        gatewayPaymentId: razorpayPaymentId,
+        order: {
+          id: orderId,
+          paymentStatus: "PAID",
+        },
+      });
+
+      const result = await verifyPayment({
+        userId,
+        body: {
+          razorpay_order_id: razorpayOrderId,
+          razorpay_payment_id: razorpayPaymentId,
+          razorpay_signature: signature,
+        },
+      });
+
+      expect(mocks.paymentFindFirst).toHaveBeenCalledWith({
+        where: {
+          gatewayOrderId: razorpayOrderId,
+          order: { userId },
+        },
+        include: {
+          order: {
+            select: {
+              id: true,
+              status: true,
+              paymentStatus: true,
+            },
+          },
+        },
+      });
+
+      expect(mocks.razorpayPaymentFetch).toHaveBeenCalledWith(
+        razorpayPaymentId,
+      );
+
+      expect(mocks.paymentUpdateMany).toHaveBeenCalledWith({
+        where: {
+          id: paymentId,
+          status: {
+            in: ["CREATED", "AUTHORIZED"],
+          },
+          gatewayPaymentId: null,
+        },
+        data: {
+          gatewayPaymentId: razorpayPaymentId,
+          status: "CAPTURED",
+        },
+      });
+
+      expect(mocks.orderUpdateMany).toHaveBeenCalledWith({
+        where: {
+          id: orderId,
+          paymentStatus: "PENDING",
+          status: {
+            notIn: ["CANCELLED", "FAILED"],
+          },
+        },
+        data: {
+          paymentStatus: "PAID",
+        },
+      });
+
+      expect(result).toEqual({
+        orderId,
+        paymentId,
+        paymentStatus: "CAPTURED",
+        orderPaymentStatus: "PAID",
+        alreadyProcessed: false,
+      });
     });
   });
 });
