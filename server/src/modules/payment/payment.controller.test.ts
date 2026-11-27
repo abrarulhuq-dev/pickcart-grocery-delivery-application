@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createPaymentOrderController, verifyPaymentController } from "./payment.controller.js";
+import {
+  createPaymentOrderController,
+  verifyPaymentController,
+} from "./payment.controller.js";
 
 const mocks = vi.hoisted(() => ({
   createRazorpayOrder: vi.fn(),
@@ -62,6 +65,33 @@ describe("Payment Controller", () => {
         data: serviceResult,
       });
     });
+    it("should forward service errors to next", async () => {
+      const error = new Error("Database connection failed");
+
+      const req = {
+        params: {
+          orderId: "order-id",
+        },
+      } as any;
+
+      const res = {
+        locals: {
+          auth: {
+            userId: "customer-user-id",
+          },
+        },
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+      const next = vi.fn();
+
+      mocks.createRazorpayOrder.mockRejectedValue(error);
+
+      await createPaymentOrderController(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(error);
+    });
   });
 
   describe("verifyPaymentController", () => {
@@ -110,6 +140,36 @@ describe("Payment Controller", () => {
         message: "Payment verified successfully",
         data: serviceResult,
       });
+    });
+
+    it("should forward service errors to next", async () => {
+      const error = new Error("Database connection failed");
+
+      const req = {
+        body: {
+          razorpay_order_id: "razorpay-order-id",
+          razorpay_payment_id: "razorpay-payment-id",
+          razorpay_signature: "valid-signature",
+        },
+      } as any;
+
+      const res = {
+        locals: {
+          auth: {
+            userId: "customer-user-id",
+          },
+        },
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+      const next = vi.fn();
+
+      mocks.verifyPayment.mockRejectedValue(error);
+
+      await verifyPaymentController(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(error);
     });
   });
 });
