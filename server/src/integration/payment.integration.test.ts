@@ -263,5 +263,58 @@ describe("Payment integration", () => {
     expect(savedOrder.paymentStatus).toBe("PENDING");
   });
 
-  
+  it("should reuse an existing active payment attempt", async () => {
+  // Arrange: create an ONLINE order.
+  const orderResponse = await request(app)
+    .post("/api/orders")
+    .set("Authorization", `Bearer ${customerToken}`)
+    .send({
+      addressId,
+      paymentMethod: "ONLINE",
+    });
+
+  expect(orderResponse.status).toBe(201);
+
+  const orderId = orderResponse.body.data.id;
+
+  razorpayMocks.ordersCreate.mockResolvedValue({
+    id: "order_gateway_reuse_test",
+    amount: 25100,
+    currency: "INR",
+    receipt: expect.any(String),
+  });
+
+  // Act: request a payment order for the first time.
+  const firstResponse = await request(app)
+    .post(`/api/payment/orders/${orderId}`)
+    .set("Authorization", `Bearer ${customerToken}`);
+
+  expect(firstResponse.status).toBe(200);
+
+  // Act: request it again for the same order.
+  const secondResponse = await request(app)
+    .post(`/api/payment/orders/${orderId}`)
+    .set("Authorization", `Bearer ${customerToken}`);
+
+  expect(secondResponse.status).toBe(200);
+
+  // Assert: both responses reuse the same payment attempt.
+  expect(secondResponse.body.data.paymentId).toBe(
+    firstResponse.body.data.paymentId,
+  );
+
+  expect(secondResponse.body.data.razorpayOrderId).toBe(
+    firstResponse.body.data.razorpayOrderId,
+  );
+
+  // Razorpay order should only be created once.
+  expect(razorpayMocks.ordersCreate).toHaveBeenCalledTimes(1);
+
+  // Only one payment attempt should exist.
+  const payments = await prisma.payment.findMany({
+    where: { orderId },
+  });
+
+  expect(payments).toHaveLength(1);
+});
 });
