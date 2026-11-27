@@ -785,5 +785,46 @@ describe("Payment Service", () => {
       expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
       expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
     });
+
+    it("should roll back payment capture when the order cannot be marked as paid", async () => {
+      mocks.paymentFindFirst.mockResolvedValue(payment);
+
+      mocks.razorpayPaymentFetch.mockResolvedValue({
+        id: razorpayPaymentId,
+        order_id: razorpayOrderId,
+        amount: 25000,
+        currency: "INR",
+        status: "captured",
+      });
+
+      mocks.paymentFindUnique
+        .mockResolvedValueOnce({ orderId })
+        .mockResolvedValueOnce(payment);
+
+      mocks.paymentUpdateMany.mockResolvedValue({
+        count: 1,
+      });
+
+      mocks.orderUpdateMany.mockResolvedValue({
+        count: 0,
+      });
+
+      await expect(
+        verifyPayment({
+          userId,
+          body: {
+            razorpay_order_id: razorpayOrderId,
+            razorpay_payment_id: razorpayPaymentId,
+            razorpay_signature: signature,
+          },
+        }),
+      ).rejects.toMatchObject({
+        message: "Order cannot be marked as paid",
+        statusCode: 409,
+      });
+
+      expect(mocks.paymentUpdateMany).toHaveBeenCalledTimes(1);
+      expect(mocks.orderUpdateMany).toHaveBeenCalledTimes(1);
+    });
   });
 });
