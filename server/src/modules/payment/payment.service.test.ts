@@ -756,5 +756,34 @@ describe("Payment Service", () => {
       expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
       expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
     });
+
+    it("should reject a payment belonging to a different Razorpay order", async () => {
+      mocks.paymentFindFirst.mockResolvedValue(payment);
+
+      mocks.razorpayPaymentFetch.mockResolvedValue({
+        id: razorpayPaymentId,
+        order_id: "order_another_customer",
+        amount: 25000,
+        currency: "INR",
+        status: "captured",
+      });
+
+      await expect(
+        verifyPayment({
+          userId,
+          body: {
+            razorpay_order_id: razorpayOrderId,
+            razorpay_payment_id: razorpayPaymentId,
+            razorpay_signature: signature,
+          },
+        }),
+      ).rejects.toMatchObject({
+        message: "Payment details do not match our records",
+        statusCode: 409,
+      });
+
+      expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
+    });
   });
 });
