@@ -606,35 +606,62 @@ describe("Payment Service", () => {
       expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
     });
 
+    it("should reject a payment with a mismatched amount", async () => {
+      mocks.paymentFindFirst.mockResolvedValue(payment);
 
-it("should reject a payment with a mismatched amount", async () => {
-  mocks.paymentFindFirst.mockResolvedValue(payment);
+      mocks.razorpayPaymentFetch.mockResolvedValue({
+        id: razorpayPaymentId,
+        order_id: razorpayOrderId,
+        amount: 30000, // Expected: 25000
+        currency: "INR",
+        status: "captured",
+      });
 
-  mocks.razorpayPaymentFetch.mockResolvedValue({
-    id: razorpayPaymentId,
-    order_id: razorpayOrderId,
-    amount: 30000, // Expected: 25000
-    currency: "INR",
-    status: "captured",
-  });
+      await expect(
+        verifyPayment({
+          userId,
+          body: {
+            razorpay_order_id: razorpayOrderId,
+            razorpay_payment_id: razorpayPaymentId,
+            razorpay_signature: signature,
+          },
+        }),
+      ).rejects.toMatchObject({
+        message: "Payment details do not match our records",
+        statusCode: 409,
+      });
 
-  await expect(
-    verifyPayment({
-      userId,
-      body: {
-        razorpay_order_id: razorpayOrderId,
-        razorpay_payment_id: razorpayPaymentId,
-        razorpay_signature: signature,
-      },
-    }),
-  ).rejects.toMatchObject({
-    message: "Payment details do not match our records",
-    statusCode: 409,
-  });
+      expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
+    });
 
-  expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
-  expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
-});
+    it("should reject a payment that has not been captured", async () => {
+      mocks.paymentFindFirst.mockResolvedValue(payment);
 
+      mocks.razorpayPaymentFetch.mockResolvedValue({
+        id: razorpayPaymentId,
+        order_id: razorpayOrderId,
+        amount: 25000,
+        currency: "INR",
+        status: "authorized",
+      });
+
+      await expect(
+        verifyPayment({
+          userId,
+          body: {
+            razorpay_order_id: razorpayOrderId,
+            razorpay_payment_id: razorpayPaymentId,
+            razorpay_signature: signature,
+          },
+        }),
+      ).rejects.toMatchObject({
+        message: "Payment has not been captured",
+        statusCode: 409,
+      });
+
+      expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
+    });
   });
 });
