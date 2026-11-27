@@ -1,5 +1,4 @@
-
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import {
   afterAll,
   afterEach,
@@ -32,6 +31,7 @@ vi.mock("../lib/razorpay.js", () => ({
 
 import app from "../app.js";
 import { prisma } from "../lib/prisma.js";
+import { env } from "../Config/env.js";
 
 describe("Payment integration", () => {
   const customerEmail = `payment-customer-${randomUUID()}@test.com`;
@@ -264,57 +264,146 @@ describe("Payment integration", () => {
   });
 
   it("should reuse an existing active payment attempt", async () => {
-  // Arrange: create an ONLINE order.
-  const orderResponse = await request(app)
-    .post("/api/orders")
-    .set("Authorization", `Bearer ${customerToken}`)
-    .send({
-      addressId,
-      paymentMethod: "ONLINE",
+    // Arrange: create an ONLINE order.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      });
+
+    expect(orderResponse.status).toBe(201);
+
+    const orderId = orderResponse.body.data.id;
+
+    razorpayMocks.ordersCreate.mockResolvedValue({
+      id: "order_gateway_reuse_test",
+      amount: 25100,
+      currency: "INR",
+      receipt: expect.any(String),
     });
 
-  expect(orderResponse.status).toBe(201);
+    // Act: request a payment order for the first time.
+    const firstResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`);
 
-  const orderId = orderResponse.body.data.id;
+    expect(firstResponse.status).toBe(200);
 
-  razorpayMocks.ordersCreate.mockResolvedValue({
-    id: "order_gateway_reuse_test",
-    amount: 25100,
-    currency: "INR",
-    receipt: expect.any(String),
+    // Act: request it again for the same order.
+    const secondResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`);
+
+    expect(secondResponse.status).toBe(200);
+
+    // Assert: both responses reuse the same payment attempt.
+    expect(secondResponse.body.data.paymentId).toBe(
+      firstResponse.body.data.paymentId,
+    );
+
+    expect(secondResponse.body.data.razorpayOrderId).toBe(
+      firstResponse.body.data.razorpayOrderId,
+    );
+
+    // Razorpay order should only be created once.
+    expect(razorpayMocks.ordersCreate).toHaveBeenCalledTimes(1);
+
+    // Only one payment attempt should exist.
+    const payments = await prisma.payment.findMany({
+      where: { orderId },
+    });
+
+    expect(payments).toHaveLength(1);
   });
 
-  // Act: request a payment order for the first time.
-  const firstResponse = await request(app)
-    .post(`/api/payment/orders/${orderId}`)
-    .set("Authorization", `Bearer ${customerToken}`);
+  it("should verify a successful Razorpay payment and mark the order as PAID", async () => {
+    // Arrange: create an ONLINE order.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      });
 
-  expect(firstResponse.status).toBe(200);
+    expect(orderResponse.status).toBe(201);
 
-  // Act: request it again for the same order.
-  const secondResponse = await request(app)
-    .post(`/api/payment/orders/${orderId}`)
-    .set("Authorization", `Bearer ${customerToken}`);
+    const orderId = orderResponse.body.data.id;
 
-  expect(secondResponse.status).toBe(200);
+    // Create a Razorpay order.
+    const gatewayOrderId = "order_gateway_verify_test";
 
-  // Assert: both responses reuse the same payment attempt.
-  expect(secondResponse.body.data.paymentId).toBe(
-    firstResponse.body.data.paymentId,
-  );
+    razorpayMocks.ordersCreate.mockResolvedValue({
+      id: gatewayOrderId,
+      amount: 25100,
+      currency: "INR",
+      receipt: expect.any(String),
+    });
 
-  expect(secondResponse.body.data.razorpayOrderId).toBe(
-    firstResponse.body.data.razorpayOrderId,
-  );
+    const paymentOrderResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`);
 
-  // Razorpay order should only be created once.
-  expect(razorpayMocks.ordersCreate).toHaveBeenCalledTimes(1);
+    expect(paymentOrderResponse.status).toBe(200);
 
-  // Only one payment attempt should exist.
-  const payments = await prisma.payment.findMany({
-    where: { orderId },
+    // Prepare a successful Razorpay payment.
+    const gatewayPaymentId = "pay_gateway_verify_test";
+
+    razorpayMocks.paymentsFetch.mockResolvedValue({
+      id: gatewayPaymentId,
+      order_id: gatewayOrderId,
+      amount: 25100,
+      currency: "INR",
+      status: "captured",
+    });
+
+    // Generate the real checkout signature.
+    const signature = createHmac("sha256", env.RAZORPAY_KEY_SECRET)
+      .update(`${gatewayOrderId}|${gatewayPaymentId}`)
+      .digest("hex");
+
+    // Act: verify the payment.
+    const verifyResponse = await request(app)
+      .post("/api/payment/verify")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        razorpay_order_id: gatewayOrderId,
+        razorpay_payment_id: gatewayPaymentId,
+        razorpay_signature: signature,
+      });
+
+    // Assert: API response.
+    expect(verifyResponse.status).toBe(200);
+    expect(verifyResponse.body.success).toBe(true);
+
+    expect(verifyResponse.body.data).toMatchObject({
+      orderId,
+      paymentStatus: "CAPTURED",
+      orderPaymentStatus: "PAID",
+      alreadyProcessed: false,
+    });
+
+    // Assert: payment persisted in the database.
+    const payment = await prisma.payment.findFirst({
+      where: { orderId },
+    });
+
+    expect(payment).toMatchObject({
+      gatewayOrderId,
+      gatewayPaymentId,
+      status: "CAPTURED",
+      amountPaise: 25100,
+      currency: "INR",
+    });
+
+    // Assert: order payment status changed, but delivery status did not.
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+    });
+
+    expect(order?.paymentStatus).toBe("PAID");
+    expect(order?.status).toBe("PLACED");
   });
-
-  expect(payments).toHaveLength(1);
-});
 });
