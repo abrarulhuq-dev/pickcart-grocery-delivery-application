@@ -16,6 +16,7 @@ import cartRoutes from "./modules/cart/cart.routes.js";
 import addressRoutes from "./modules/address/address.routes.js";
 import checkoutroutes from "./modules/checkout/checkout.routes.js";
 import orderRoutes from "./modules/orders/order.routes.js";
+import paymentRoutes from "./modules/payment/payment.routes.js";
  
 
 const app = express();
@@ -45,6 +46,7 @@ app.use("/api/cart", cartRoutes);
 app.use("/api/address", addressRoutes);
 app.use("/api/checkout", checkoutroutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/payment", paymentRoutes);
 
 
 // 404 error handler
