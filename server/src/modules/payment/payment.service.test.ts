@@ -686,52 +686,75 @@ describe("Payment Service", () => {
       expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
     });
 
+    it("should handle an already processed payment idempotently", async () => {
+      const capturedPayment = {
+        ...payment,
+        status: "CAPTURED",
+        gatewayPaymentId: razorpayPaymentId,
+        order: {
+          ...payment.order,
+          paymentStatus: "PAID",
+        },
+      };
 
-it("should handle an already processed payment idempotently", async () => {
-  const capturedPayment = {
-    ...payment,
-    status: "CAPTURED",
-    gatewayPaymentId: razorpayPaymentId,
-    order: {
-      ...payment.order,
-      paymentStatus: "PAID",
-    },
-  };
+      mocks.paymentFindFirst.mockResolvedValue(capturedPayment);
 
-  mocks.paymentFindFirst.mockResolvedValue(capturedPayment);
+      mocks.razorpayPaymentFetch.mockResolvedValue({
+        id: razorpayPaymentId,
+        order_id: razorpayOrderId,
+        amount: 25000,
+        currency: "INR",
+        status: "captured",
+      });
 
-  mocks.razorpayPaymentFetch.mockResolvedValue({
-    id: razorpayPaymentId,
-    order_id: razorpayOrderId,
-    amount: 25000,
-    currency: "INR",
-    status: "captured",
-  });
+      mocks.paymentFindUnique
+        .mockResolvedValueOnce({ orderId })
+        .mockResolvedValueOnce(capturedPayment);
 
-  mocks.paymentFindUnique
-    .mockResolvedValueOnce({ orderId })
-    .mockResolvedValueOnce(capturedPayment);
+      const result = await verifyPayment({
+        userId,
+        body: {
+          razorpay_order_id: razorpayOrderId,
+          razorpay_payment_id: razorpayPaymentId,
+          razorpay_signature: signature,
+        },
+      });
 
-  const result = await verifyPayment({
-    userId,
-    body: {
-      razorpay_order_id: razorpayOrderId,
-      razorpay_payment_id: razorpayPaymentId,
-      razorpay_signature: signature,
-    },
-  });
+      expect(result).toEqual({
+        orderId,
+        paymentId,
+        paymentStatus: "CAPTURED",
+        orderPaymentStatus: "PAID",
+        alreadyProcessed: true,
+      });
 
-  expect(result).toEqual({
-    orderId,
-    paymentId,
-    paymentStatus: "CAPTURED",
-    orderPaymentStatus: "PAID",
-    alreadyProcessed: true,
-  });
+      expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
+    });
 
-  expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
-  expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
-});
+    it("should return 502 when Razorpay payment fetch fails", async () => {
+      mocks.paymentFindFirst.mockResolvedValue(payment);
 
+      mocks.razorpayPaymentFetch.mockRejectedValue(
+        new Error("Razorpay API unavailable"),
+      );
+
+      await expect(
+        verifyPayment({
+          userId,
+          body: {
+            razorpay_order_id: razorpayOrderId,
+            razorpay_payment_id: razorpayPaymentId,
+            razorpay_signature: signature,
+          },
+        }),
+      ).rejects.toMatchObject({
+        message: "Unable to verify payment with Razorpay",
+        statusCode: 502,
+      });
+
+      expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
+    });
   });
 });
