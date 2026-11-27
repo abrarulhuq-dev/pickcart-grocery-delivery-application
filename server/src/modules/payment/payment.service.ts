@@ -34,15 +34,17 @@ type CapturePaymentInput = {
   razorpayPaymentId: string;
 };
 
+type VerifyPaymentServiceInput = {
+  userId: string;
+  body: VerifyPaymentInput;
+};
+
 function verifyRazorpaySignature(
   razorpayOrderId: string,
   razorpayPaymentId: string,
   signature: string,
 ): boolean {
-  const expectedSignature = createHmac(
-    "sha256",
-    env.RAZORPAY_KEY_SECRET,
-  )
+  const expectedSignature = createHmac("sha256", env.RAZORPAY_KEY_SECRET)
     .update(`${razorpayOrderId}|${razorpayPaymentId}`)
     .digest("hex");
 
@@ -314,16 +316,11 @@ export async function createRazorpayOrder({
   }
 }
 
-
-export async function fetchAndValidateGatewayPayment({
+async function fetchAndValidateGatewayPayment({
   userId,
   body,
 }: VerifyGatewayPaymentInput) {
-  const {
-    razorpay_order_id,
-    razorpay_payment_id,
-    razorpay_signature,
-  } = body;
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = body;
 
   // 1. Find the payment attempt belonging to this customer.
   const payment = await prisma.payment.findFirst({
@@ -345,10 +342,7 @@ export async function fetchAndValidateGatewayPayment({
   });
 
   if (!payment) {
-    throw new PaymentServiceError(
-      "Payment attempt not found",
-      404,
-    );
+    throw new PaymentServiceError("Payment attempt not found", 404);
   }
 
   // 2. Verify the checkout signature.
@@ -359,19 +353,14 @@ export async function fetchAndValidateGatewayPayment({
   );
 
   if (!isValidSignature) {
-    throw new PaymentServiceError(
-      "Invalid payment signature",
-      400,
-    );
+    throw new PaymentServiceError("Invalid payment signature", 400);
   }
 
   // 3. Fetch payment details directly from Razorpay.
   let gatewayPayment;
 
   try {
-    gatewayPayment = await razorpay.payments.fetch(
-      razorpay_payment_id,
-    );
+    gatewayPayment = await razorpay.payments.fetch(razorpay_payment_id);
   } catch {
     throw new PaymentServiceError(
       "Unable to verify payment with Razorpay",
@@ -393,10 +382,7 @@ export async function fetchAndValidateGatewayPayment({
 
   // 5. Only a captured payment is considered successful.
   if (gatewayPayment.status !== "captured") {
-    throw new PaymentServiceError(
-      "Payment has not been captured",
-      409,
-    );
+    throw new PaymentServiceError("Payment has not been captured", 409);
   }
 
   return {
@@ -405,12 +391,38 @@ export async function fetchAndValidateGatewayPayment({
   };
 }
 
-
-export async function markPaymentAsCaptured({
+async function markPaymentAsCaptured({
   paymentId,
   razorpayPaymentId,
 }: CapturePaymentInput) {
   return prisma.$transaction(async (tx) => {
+    // First, find the order ID associated with this payment.
+    const initialPayment = await tx.payment.findUnique({
+      where: { id: paymentId },
+      select: { orderId: true },
+    });
+
+    if (!initialPayment) {
+      throw new PaymentServiceError("Payment attempt not found", 404);
+    }
+
+    // Lock the order first to coordinate with order operations.
+    await tx.$queryRaw`
+      SELECT "id"
+      FROM "orders"
+      WHERE "id" = ${initialPayment.orderId}::uuid
+      FOR UPDATE
+    `;
+
+    // Then lock the payment attempt.
+    await tx.$queryRaw`
+      SELECT "id"
+      FROM "payments"
+      WHERE "id" = ${paymentId}::uuid
+      FOR UPDATE
+    `;
+
+    // Re-read after acquiring locks so we see the latest state.
     const payment = await tx.payment.findUnique({
       where: { id: paymentId },
       include: {
@@ -427,7 +439,7 @@ export async function markPaymentAsCaptured({
       throw new PaymentServiceError("Payment attempt not found", 404);
     }
 
-    // Idempotency: this exact payment has already been processed.
+    // An identical callback has already been processed.
     if (
       payment.status === "CAPTURED" &&
       payment.gatewayPaymentId === razorpayPaymentId &&
@@ -439,7 +451,21 @@ export async function markPaymentAsCaptured({
       };
     }
 
-    // Only an unpaid attempt can transition to CAPTURED.
+    // Never allow a different payment ID to overwrite this attempt.
+    if (payment.status === "CAPTURED" || payment.gatewayPaymentId !== null) {
+      throw new PaymentServiceError(
+        "Payment attempt has already been processed",
+        409,
+      );
+    }
+
+    if (!["CREATED", "AUTHORIZED"].includes(payment.status)) {
+      throw new PaymentServiceError(
+        "Payment attempt cannot be captured in its current state",
+        409,
+      );
+    }
+
     const paymentUpdate = await tx.payment.updateMany({
       where: {
         id: paymentId,
@@ -461,7 +487,6 @@ export async function markPaymentAsCaptured({
       );
     }
 
-    // Mark the order paid, but never pay a cancelled or failed order.
     const orderUpdate = await tx.order.updateMany({
       where: {
         id: payment.order.id,
@@ -476,10 +501,7 @@ export async function markPaymentAsCaptured({
     });
 
     if (orderUpdate.count !== 1) {
-      throw new PaymentServiceError(
-        "Order cannot be marked as paid",
-        409,
-      );
+      throw new PaymentServiceError("Order cannot be marked as paid", 409);
     }
 
     const updatedPayment = await tx.payment.findUniqueOrThrow({
@@ -499,4 +521,27 @@ export async function markPaymentAsCaptured({
       alreadyProcessed: false,
     };
   });
+}
+
+export async function verifyPayment({
+  userId,
+  body,
+}: VerifyPaymentServiceInput) {
+  const { payment, gatewayPayment } = await fetchAndValidateGatewayPayment({
+    userId,
+    body,
+  });
+
+  const result = await markPaymentAsCaptured({
+    paymentId: payment.id,
+    razorpayPaymentId: gatewayPayment.id,
+  });
+
+  return {
+    orderId: payment.orderId,
+    paymentId: result.payment.id,
+    paymentStatus: result.payment.status,
+    orderPaymentStatus: result.payment.order.paymentStatus,
+    alreadyProcessed: result.alreadyProcessed,
+  };
 }
