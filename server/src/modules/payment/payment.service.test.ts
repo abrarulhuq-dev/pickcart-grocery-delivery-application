@@ -663,5 +663,27 @@ describe("Payment Service", () => {
       expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
       expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
     });
+
+    it("should reject a payment that does not belong to the customer", async () => {
+      mocks.paymentFindFirst.mockResolvedValue(null);
+
+      await expect(
+        verifyPayment({
+          userId,
+          body: {
+            razorpay_order_id: razorpayOrderId,
+            razorpay_payment_id: razorpayPaymentId,
+            razorpay_signature: signature,
+          },
+        }),
+      ).rejects.toMatchObject({
+        message: "Payment attempt not found",
+        statusCode: 404,
+      });
+
+      expect(mocks.razorpayPaymentFetch).not.toHaveBeenCalled();
+      expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
+    });
   });
 });
