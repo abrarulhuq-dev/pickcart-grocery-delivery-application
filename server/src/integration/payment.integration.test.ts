@@ -755,4 +755,90 @@ describe("Payment integration", () => {
     expect(order?.paymentStatus).toBe("PENDING");
     expect(order?.status).toBe("PLACED");
   });
+
+  it("should process repeated verification of the same payment idempotently", async () => {
+    // Arrange: create an ONLINE order.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      });
+
+    expect(orderResponse.status).toBe(201);
+
+    const orderId = orderResponse.body.data.id;
+    const gatewayOrderId = "order_gateway_idempotency_test";
+    const gatewayPaymentId = "pay_gateway_idempotency_test";
+
+    razorpayMocks.ordersCreate.mockResolvedValue({
+      id: gatewayOrderId,
+      amount: 25100,
+      currency: "INR",
+      receipt: expect.any(String),
+    });
+
+    const paymentOrderResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`);
+
+    expect(paymentOrderResponse.status).toBe(200);
+
+    razorpayMocks.paymentsFetch.mockResolvedValue({
+      id: gatewayPaymentId,
+      order_id: gatewayOrderId,
+      amount: 25100,
+      currency: "INR",
+      status: "captured",
+    });
+
+    const signature = createHmac("sha256", env.RAZORPAY_KEY_SECRET)
+      .update(`${gatewayOrderId}|${gatewayPaymentId}`)
+      .digest("hex");
+
+    const payload = {
+      razorpay_order_id: gatewayOrderId,
+      razorpay_payment_id: gatewayPaymentId,
+      razorpay_signature: signature,
+    };
+
+    // Act: verify the same payment twice.
+    const firstResponse = await request(app)
+      .post("/api/payment/verify")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send(payload);
+
+    const secondResponse = await request(app)
+      .post("/api/payment/verify")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send(payload);
+
+    // Assert: both requests succeed.
+    expect(firstResponse.status).toBe(200);
+    expect(secondResponse.status).toBe(200);
+
+    expect(firstResponse.body.data.alreadyProcessed).toBe(false);
+    expect(secondResponse.body.data.alreadyProcessed).toBe(true);
+
+    // Only one payment record exists.
+    const payments = await prisma.payment.findMany({
+      where: { orderId },
+    });
+
+    expect(payments).toHaveLength(1);
+
+    expect(payments[0]).toMatchObject({
+      gatewayPaymentId,
+      status: "CAPTURED",
+    });
+
+    // Order remains PAID and PLACED.
+    const updatedOrder = await prisma.order.findUnique({
+      where: { id: orderId },
+    });
+
+    expect(updatedOrder?.paymentStatus).toBe("PAID");
+    expect(updatedOrder?.status).toBe("PLACED");
+  });
 });
