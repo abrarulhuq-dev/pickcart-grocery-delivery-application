@@ -406,4 +406,65 @@ describe("Payment integration", () => {
     expect(order?.paymentStatus).toBe("PAID");
     expect(order?.status).toBe("PLACED");
   });
+
+  it("should reject payment verification with an invalid signature", async () => {
+    // Arrange: create an ONLINE order.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      });
+
+    expect(orderResponse.status).toBe(201);
+
+    const orderId = orderResponse.body.data.id;
+    const gatewayOrderId = "order_gateway_invalid_signature";
+
+    // Create a Razorpay order.
+    razorpayMocks.ordersCreate.mockResolvedValue({
+      id: gatewayOrderId,
+      amount: 25100,
+      currency: "INR",
+      receipt: expect.any(String),
+    });
+
+    const paymentOrderResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`);
+
+    expect(paymentOrderResponse.status).toBe(200);
+
+    // Act: submit an invalid signature.
+    const verifyResponse = await request(app)
+      .post("/api/payment/verify")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        razorpay_order_id: gatewayOrderId,
+        razorpay_payment_id: "pay_invalid_signature",
+        razorpay_signature: "invalid_signature",
+      });
+
+    // Assert: verification is rejected.
+    expect(verifyResponse.status).toBe(400);
+
+    expect(razorpayMocks.paymentsFetch).not.toHaveBeenCalled();
+
+    // Payment must remain CREATED.
+    const payment = await prisma.payment.findFirst({
+      where: { orderId },
+    });
+
+    expect(payment?.status).toBe("CREATED");
+    expect(payment?.gatewayPaymentId).toBeNull();
+
+    // Order must remain unpaid.
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+    });
+
+    expect(order?.paymentStatus).toBe("PENDING");
+    expect(order?.status).toBe("PLACED");
+  });
 });
