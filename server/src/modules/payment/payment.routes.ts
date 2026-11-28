@@ -3,6 +3,7 @@ import { Router } from "express";
 import { authenticate } from "../auth/auth.middleware.js";
 import {
   createPaymentOrderController,
+  razorpayWebhookController,
   verifyPaymentController,
 } from "./payment.controller.js";
 
@@ -14,6 +15,9 @@ import {
 } from "./payment.validation.js";
 
 const router = Router();
+
+// Public gateway callback; no customer JWT required.
+router.post("/webhook", razorpayWebhookController);
 
 // All payment endpoints require authentication.
 router.use(authenticate);
