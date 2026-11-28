@@ -1,5 +1,6 @@
 import { RequestHandler } from "express";
-import { createRazorpayOrder, verifyPayment } from "./payment.service.js";
+import { createRazorpayOrder, verifyPayment, verifyRazorpayWebhookSignature } from "./payment.service.js";
+import { env } from "../../Config/env.js";
 
 export const createPaymentOrderController: RequestHandler = async (
   req,
@@ -49,6 +50,16 @@ export const razorpayWebhookController: RequestHandler = async (
   next,
 ) => {
   try {
+    const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET;
+
+    // Do not accept unverified webhooks.
+    if (!webhookSecret) {
+      return res.status(503).json({
+        success: false,
+        message: "Webhook signature verification is not configured",
+      });
+    }
+
     if (!Buffer.isBuffer(req.body)) {
       return res.status(415).json({
         success: false,
@@ -56,11 +67,32 @@ export const razorpayWebhookController: RequestHandler = async (
       });
     }
 
-    // Webhook secret is not configured yet.
-    // Never process an unverified webhook.
-    return res.status(503).json({
+    const signature = req.headers["x-razorpay-signature"];
+
+    if (typeof signature !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Missing webhook signature",
+      });
+    }
+
+    const isValid = verifyRazorpayWebhookSignature(
+      req.body,
+      signature,
+      webhookSecret,
+    );
+
+    if (!isValid) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid webhook signature",
+      });
+    }
+
+    // Signature is valid, but event processing is not implemented yet.
+    return res.status(501).json({
       success: false,
-      message: "Webhook signature verification is not configured",
+      message: "Webhook event processing is not implemented",
     });
   } catch (error) {
     next(error);
