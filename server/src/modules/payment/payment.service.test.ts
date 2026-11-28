@@ -57,6 +57,7 @@ import {
   PaymentServiceError,
   reservePaymentAttempt,
   verifyPayment,
+  verifyRazorpayWebhookSignature,
 } from "./payment.service.js";
 import { createHmac } from "node:crypto";
 
@@ -825,6 +826,66 @@ describe("Payment Service", () => {
 
       expect(mocks.paymentUpdateMany).toHaveBeenCalledTimes(1);
       expect(mocks.orderUpdateMany).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("verifyRazorpayWebhookSignature", () => {
+    const secret = "test_webhook_secret";
+    const rawBody = Buffer.from(
+      JSON.stringify({
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_test_123",
+            },
+          },
+        },
+      }),
+    );
+
+    function generateSignature(body: Buffer, webhookSecret: string) {
+      return createHmac("sha256", webhookSecret).update(body).digest("hex");
+    }
+
+    it("should accept a valid webhook signature", () => {
+      const signature = generateSignature(rawBody, secret);
+
+      expect(verifyRazorpayWebhookSignature(rawBody, signature, secret)).toBe(
+        true,
+      );
+    });
+
+    it("should reject a modified request body", () => {
+      const signature = generateSignature(rawBody, secret);
+
+      const modifiedBody = Buffer.from(
+        JSON.stringify({
+          event: "payment.failed",
+        }),
+      );
+
+      expect(
+        verifyRazorpayWebhookSignature(modifiedBody, signature, secret),
+      ).toBe(false);
+    });
+
+    it("should reject an incorrect webhook secret", () => {
+      const signature = generateSignature(rawBody, secret);
+
+      expect(
+        verifyRazorpayWebhookSignature(rawBody, signature, "incorrect_secret"),
+      ).toBe(false);
+    });
+
+    it("should reject a malformed signature", () => {
+      expect(
+        verifyRazorpayWebhookSignature(rawBody, "invalid-signature", secret),
+      ).toBe(false);
+    });
+
+    it("should reject an empty signature", () => {
+      expect(verifyRazorpayWebhookSignature(rawBody, "", secret)).toBe(false);
     });
   });
 });
