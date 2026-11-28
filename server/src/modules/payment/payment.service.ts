@@ -545,3 +545,24 @@ export async function verifyPayment({
     alreadyProcessed: result.alreadyProcessed,
   };
 }
+
+
+export function verifyRazorpayWebhookSignature(
+  rawBody: Buffer,
+  signature: string,
+  secret: string,
+): boolean {
+  // Razorpay sends a 64-character hexadecimal SHA-256 signature.
+  if (!/^[a-fA-F0-9]{64}$/.test(signature)) {
+    return false;
+  }
+
+  const expectedSignature = createHmac("sha256", secret)
+    .update(rawBody)
+    .digest();
+
+  const receivedSignature = Buffer.from(signature, "hex");
+
+  // Compare signatures in constant time.
+  return timingSafeEqual(expectedSignature, receivedSignature);
+}

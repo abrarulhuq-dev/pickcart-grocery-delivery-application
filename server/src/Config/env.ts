@@ -12,9 +12,11 @@ const envSchema = z.object({
 
   DATABASE_URL: z.string().min(1),
   DATABASE_URL_UNPOOLED: z.string().min(1),
-  
+
   RAZORPAY_KEY_ID: z.string().min(1),
   RAZORPAY_KEY_SECRET: z.string().min(1),
+
+  RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
 
   FRONTEND_URL: z.string().url(),
 });
