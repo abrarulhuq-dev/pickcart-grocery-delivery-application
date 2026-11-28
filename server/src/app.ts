@@ -32,6 +32,11 @@ app.use(cors({
     credentials: true
 }));
 
+// Razorpay webhook must receive the raw request body first.
+app.use("/api/payment/webhook", express.raw({
+  type: "application/json",
+  limit: "1mb"
+}))
 
 app.use(express.json( {limit : "50mb" } )); 
 
