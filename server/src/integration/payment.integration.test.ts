@@ -37,6 +37,12 @@ describe("Payment integration", () => {
   const customerEmail = `payment-customer-${randomUUID()}@test.com`;
   const password = "TestPassword123!";
 
+  const secondCustomerEmail = `payment-customer-${randomUUID()}@test.com`;
+  const secondCustomerPassword = "TestPassword123!";
+
+  let secondCustomerToken: string;
+  let secondCustomerId: string;
+
   let customerToken: string;
   let customerId: string;
 
@@ -107,6 +113,34 @@ describe("Payment integration", () => {
     });
 
     customerId = customer.id;
+
+    const secondRegisterResponse = await request(app)
+      .post("/api/auth/register")
+      .send({
+        name: "Payment Test Customer 2",
+        email: secondCustomerEmail,
+        password: secondCustomerPassword,
+      });
+
+    expect(secondRegisterResponse.status).toBe(201);
+
+    const secondLoginResponse = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: secondCustomerEmail,
+        password: secondCustomerPassword,
+      });
+
+    expect(secondLoginResponse.status).toBe(200);
+
+    secondCustomerToken = secondLoginResponse.body.data.accessToken;
+
+    const secondCustomer = await prisma.user.findUniqueOrThrow({
+      where: { email: secondCustomerEmail },
+      select: { id: true },
+    });
+
+    secondCustomerId = secondCustomer.id;
   });
 
   beforeEach(async () => {
@@ -177,7 +211,11 @@ describe("Payment integration", () => {
     await cleanupTestData();
 
     await prisma.user.deleteMany({
-      where: { id: customerId },
+      where: {
+        id: {
+          in: [customerId, secondCustomerId],
+        },
+      },
     });
 
     await prisma.$disconnect();
@@ -932,5 +970,70 @@ describe("Payment integration", () => {
 
     expect(updatedOrder?.paymentStatus).toBe("PAID");
     expect(updatedOrder?.status).toBe("PLACED");
+  });
+
+  it("should prevent another customer from verifying someone else's payment", async () => {
+    // Arrange: first customer creates an ONLINE order.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      });
+
+    expect(orderResponse.status).toBe(201);
+
+    const orderId = orderResponse.body.data.id;
+    const gatewayOrderId = "order_gateway_ownership_test";
+    const gatewayPaymentId = "pay_gateway_ownership_test";
+
+    razorpayMocks.ordersCreate.mockResolvedValue({
+      id: gatewayOrderId,
+      amount: 25100,
+      currency: "INR",
+      receipt: expect.any(String),
+    });
+
+    const paymentOrderResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`);
+
+    expect(paymentOrderResponse.status).toBe(200);
+
+    const signature = createHmac("sha256", env.RAZORPAY_KEY_SECRET)
+      .update(`${gatewayOrderId}|${gatewayPaymentId}`)
+      .digest("hex");
+
+    // Act: second customer attempts to verify the first customer's payment.
+    const verifyResponse = await request(app)
+      .post("/api/payment/verify")
+      .set("Authorization", `Bearer ${secondCustomerToken}`)
+      .send({
+        razorpay_order_id: gatewayOrderId,
+        razorpay_payment_id: gatewayPaymentId,
+        razorpay_signature: signature,
+      });
+
+    // Assert: payment must not be accessible to another customer.
+    expect(verifyResponse.status).toBe(404);
+    expect(verifyResponse.body.success).toBe(false);
+
+    // Gateway must not be queried for an unauthorized customer's request.
+    expect(razorpayMocks.paymentsFetch).not.toHaveBeenCalled();
+
+    // Original payment must remain unchanged.
+    const payment = await prisma.payment.findFirst({
+      where: { orderId },
+    });
+
+    expect(payment?.status).toBe("CREATED");
+    expect(payment?.gatewayPaymentId).toBeNull();
+
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+    });
+
+    expect(order?.paymentStatus).toBe("PENDING");
   });
 });
