@@ -1,22 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPaymentOrderController,
+  razorpayWebhookController,
   verifyPaymentController,
 } from "./payment.controller.js";
 
 const mocks = vi.hoisted(() => ({
   createRazorpayOrder: vi.fn(),
   verifyPayment: vi.fn(),
+  verifyRazorpayWebhookSignature: vi.fn(),
+  webhookSecret: undefined as string | undefined,
+}));
+
+vi.mock("../../Config/env.js", () => ({
+  env: {
+    get RAZORPAY_WEBHOOK_SECRET() {
+      return mocks.webhookSecret;
+    },
+  },
 }));
 
 vi.mock("./payment.service.js", () => ({
   createRazorpayOrder: mocks.createRazorpayOrder,
   verifyPayment: mocks.verifyPayment,
+  verifyRazorpayWebhookSignature: mocks.verifyRazorpayWebhookSignature,
 }));
 
 describe("Payment Controller", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.webhookSecret = undefined;
   });
 
   describe("createPaymentOrderController", () => {
@@ -170,6 +183,139 @@ describe("Payment Controller", () => {
       await verifyPaymentController(req, res, next);
 
       expect(next).toHaveBeenCalledWith(error);
+    });
+  });
+
+  describe("razorpayWebhookController", () => {
+    const rawBody = Buffer.from(
+      JSON.stringify({
+        event: "payment.captured",
+      }),
+    );
+
+    const validSignature = "a".repeat(64);
+
+    it("should reject requests when webhook secret is not configured", () => {
+      const req = {
+        body: rawBody,
+        headers: {
+          "x-razorpay-signature": validSignature,
+        },
+      } as any;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+      const next = vi.fn();
+
+      razorpayWebhookController(req, res, next)
+
+      expect(res.status).toHaveBeenCalledWith(503);
+      expect(mocks.verifyRazorpayWebhookSignature).not.toHaveBeenCalled();
+    });
+
+    it("should reject requests without a raw body", () => {
+      mocks.webhookSecret = "test_webhook_secret";
+
+      const req = {
+        body: { event: "payment.captured" },
+        headers: {
+          "x-razorpay-signature": validSignature,
+        },
+      } as any;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+       const next = vi.fn();
+
+      razorpayWebhookController(req, res, next)
+
+      expect(res.status).toHaveBeenCalledWith(415);
+      expect(mocks.verifyRazorpayWebhookSignature).not.toHaveBeenCalled();
+    });
+
+    it("should reject requests without a signature", () => {
+      mocks.webhookSecret = "test_webhook_secret";
+
+      const req = {
+        body: rawBody,
+        headers: {},
+      } as any;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+      const next = vi.fn();
+
+      razorpayWebhookController(req, res, next)
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(mocks.verifyRazorpayWebhookSignature).not.toHaveBeenCalled();
+    });
+
+    it("should reject requests with an invalid signature", () => {
+      mocks.webhookSecret = "test_webhook_secret";
+      mocks.verifyRazorpayWebhookSignature.mockReturnValue(false);
+
+      const req = {
+        body: rawBody,
+        headers: {
+          "x-razorpay-signature": validSignature,
+        },
+      } as any;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+      const next = vi.fn();
+
+      razorpayWebhookController(req, res, next)
+
+      expect(mocks.verifyRazorpayWebhookSignature).toHaveBeenCalledWith(
+        rawBody,
+        validSignature,
+        "test_webhook_secret",
+      );
+
+      expect(res.status).toHaveBeenCalledWith(400);
+    });
+
+    it("should accept a valid signature but return 501 until event processing is implemented", () => {
+      mocks.webhookSecret = "test_webhook_secret";
+      mocks.verifyRazorpayWebhookSignature.mockReturnValue(true);
+
+      const req = {
+        body: rawBody,
+        headers: {
+          "x-razorpay-signature": validSignature,
+        },
+      } as any;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+      const next = vi.fn();
+
+      razorpayWebhookController(req, res, next);
+
+      expect(mocks.verifyRazorpayWebhookSignature).toHaveBeenCalledWith(
+        rawBody,
+        validSignature,
+        "test_webhook_secret",
+      );
+
+      expect(res.status).toHaveBeenCalledWith(501);
     });
   });
 });
