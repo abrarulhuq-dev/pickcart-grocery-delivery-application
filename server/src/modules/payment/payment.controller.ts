@@ -42,3 +42,27 @@ export const verifyPaymentController: RequestHandler = async (
     next(error);
   }
 };
+
+export const razorpayWebhookController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    if (!Buffer.isBuffer(req.body)) {
+      return res.status(415).json({
+        success: false,
+        message: "Expected a raw webhook request body",
+      });
+    }
+
+    // Webhook secret is not configured yet.
+    // Never process an unverified webhook.
+    return res.status(503).json({
+      success: false,
+      message: "Webhook signature verification is not configured",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
