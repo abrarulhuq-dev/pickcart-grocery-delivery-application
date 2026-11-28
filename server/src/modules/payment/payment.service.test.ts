@@ -49,6 +49,7 @@ vi.mock("../../Config/env.js", () => ({
   env: {
     RAZORPAY_KEY_ID: "rzp_test_mock_key",
     RAZORPAY_KEY_SECRET: "test_secret",
+    RAZORPAY_WEBHOOK_SECRET: undefined,
   },
 }));
 
