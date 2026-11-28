@@ -540,4 +540,75 @@ describe("Payment integration", () => {
     expect(order?.paymentStatus).toBe("PENDING");
     expect(order?.status).toBe("PLACED");
   });
+
+  it("should reject payment verification when the gateway currency does not match", async () => {
+    // Arrange: create an ONLINE order.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      });
+
+    expect(orderResponse.status).toBe(201);
+
+    const orderId = orderResponse.body.data.id;
+    const gatewayOrderId = "order_gateway_currency_mismatch";
+
+    razorpayMocks.ordersCreate.mockResolvedValue({
+      id: gatewayOrderId,
+      amount: 25100,
+      currency: "INR",
+      receipt: expect.any(String),
+    });
+
+    const paymentOrderResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`);
+
+    expect(paymentOrderResponse.status).toBe(200);
+
+    const gatewayPaymentId = "pay_gateway_currency_mismatch";
+
+    razorpayMocks.paymentsFetch.mockResolvedValue({
+      id: gatewayPaymentId,
+      order_id: gatewayOrderId,
+      amount: 25100,
+      currency: "USD",
+      status: "captured",
+    });
+
+    const signature = createHmac("sha256", env.RAZORPAY_KEY_SECRET)
+      .update(`${gatewayOrderId}|${gatewayPaymentId}`)
+      .digest("hex");
+
+    // Act: verify payment.
+    const verifyResponse = await request(app)
+      .post("/api/payment/verify")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        razorpay_order_id: gatewayOrderId,
+        razorpay_payment_id: gatewayPaymentId,
+        razorpay_signature: signature,
+      });
+
+    // Assert: reject mismatched currency.
+    expect(verifyResponse.status).toBe(409);
+    expect(verifyResponse.body.success).toBe(false);
+
+    const payment = await prisma.payment.findFirst({
+      where: { orderId },
+    });
+
+    expect(payment?.status).toBe("CREATED");
+    expect(payment?.gatewayPaymentId).toBeNull();
+
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+    });
+
+    expect(order?.paymentStatus).toBe("PENDING");
+    expect(order?.status).toBe("PLACED");
+  });
 });
