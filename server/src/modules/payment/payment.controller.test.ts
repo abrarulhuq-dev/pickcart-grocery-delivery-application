@@ -381,5 +381,38 @@ describe("Payment Controller", () => {
 
       expect(mocks.processRazorpayWebhookEvent).not.toHaveBeenCalled();
     });
+
+    it("should reject invalid JSON payloads", async () => {
+      mocks.webhookSecret = "test_webhook_secret";
+      mocks.verifyRazorpayWebhookSignature.mockReturnValue(true);
+
+      const invalidRawBody = Buffer.from("{invalid-json");
+
+      const req = {
+        body: invalidRawBody,
+        headers: {
+          "x-razorpay-signature": validSignature,
+          "x-razorpay-event-id": "evt_invalid_json_123",
+        },
+      } as any;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+      const next = vi.fn();
+
+      await razorpayWebhookController(req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+
+      expect(res.json).toHaveBeenCalledWith({
+        success: false,
+        message: "Invalid webhook JSON payload",
+      });
+
+      expect(mocks.processRazorpayWebhookEvent).not.toHaveBeenCalled();
+    });
   });
 });
