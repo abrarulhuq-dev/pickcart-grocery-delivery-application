@@ -455,13 +455,20 @@ model Payment {
 }
 
 model RazorpayWebhookEvent {
-  id          String             @id @default(uuid()) @db.Uuid
-  eventId     String             @unique
-  event       String
-  status      WebhookEventStatus
+  id      String             @id @default(uuid()) @db.Uuid
+  eventId String             @unique
+  event   String
+  status  WebhookEventStatus
+
+  gatewayPaymentId String?
+  gatewayOrderId   String?
+  amountPaise      Int?
+  currency         String?
+
   processedAt DateTime?
-  createdAt   DateTime           @default(now())
+  createdAt   DateTime  @default(now())
 
   @@index([event, createdAt])
+  @@index([gatewayPaymentId])
   @@map("razorpay_webhook_events")
 }
