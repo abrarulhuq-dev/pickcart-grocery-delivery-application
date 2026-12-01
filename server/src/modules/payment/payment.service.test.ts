@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   razorpayPaymentFetch: vi.fn(),
   paymentFindUnique: vi.fn(),
   orderUpdateMany: vi.fn(),
+  webhookEventCreateMany: vi.fn(),
+  webhookEventUpdate: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -56,6 +58,7 @@ vi.mock("../../Config/env.js", () => ({
 import {
   createRazorpayOrder,
   PaymentServiceError,
+  processRazorpayWebhookEvent,
   reservePaymentAttempt,
   verifyPayment,
   verifyRazorpayWebhookSignature,
@@ -78,6 +81,11 @@ const tx = {
     update: mocks.paymentUpdate,
     updateMany: mocks.paymentUpdateMany,
     findUniqueOrThrow: mocks.paymentFindUniqueOrThrow,
+  },
+
+  razorpayWebhookEvent: {
+    createMany: mocks.webhookEventCreateMany,
+    update: mocks.webhookEventUpdate,
   },
 };
 
@@ -140,6 +148,18 @@ describe("Payment Service", () => {
       currency: "INR",
       gatewayOrderId: "order_recovered_123",
       status: "CREATED",
+    });
+
+    mocks.webhookEventCreateMany.mockResolvedValue({
+      count: 1,
+    });
+
+    mocks.webhookEventUpdate.mockResolvedValue({
+      id: "webhook-event-123",
+      eventId: "evt_test_123",
+      event: "payment.captured",
+      status: "PROCESSED",
+      processedAt: new Date(),
     });
   });
 
@@ -888,5 +908,48 @@ describe("Payment Service", () => {
     it("should reject an empty signature", () => {
       expect(verifyRazorpayWebhookSignature(rawBody, "", secret)).toBe(false);
     });
+  });
+
+  describe("processRazorpayWebhookEvent", () => {
+    it("should ignore a duplicate webhook event", async () => {
+      mocks.webhookEventCreateMany.mockResolvedValue({
+        count: 0,
+      });
+
+      const result = await processRazorpayWebhookEvent({
+        eventId: "evt_duplicate_123",
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_duplicate_123",
+              order_id: "order_razorpay_123",
+              amount: 12550,
+              currency: "INR",
+              status: "captured",
+            },
+          },
+        },
+      });
+
+      expect(result).toEqual({
+        duplicate: true,
+        status: "DUPLICATE",
+      });
+
+      expect(mocks.webhookEventCreateMany).toHaveBeenCalledWith({
+        data: {
+          eventId: "evt_duplicate_123",
+          event: "payment.captured",
+          status: "IGNORED",
+        },
+        skipDuplicates: true,
+      });
+
+      expect(mocks.webhookEventUpdate).not.toHaveBeenCalled();
+      expect(mocks.paymentFindFirst).not.toHaveBeenCalled();
+    });
+
+    
   });
 });
