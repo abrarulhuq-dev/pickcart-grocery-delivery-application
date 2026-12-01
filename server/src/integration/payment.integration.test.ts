@@ -1427,4 +1427,99 @@ describe("Payment integration", () => {
 
     expect(webhookEvent).toBeNull();
   });
+
+  it("should mark a captured payment as REVIEW_REQUIRED when its order was cancelled", async () => {
+    // Arrange: create a real ONLINE order.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      })
+      .expect(201);
+
+    const orderId = orderResponse.body.data.id;
+    const gatewayOrderId = `order_gateway_cancelled_${randomUUID()}`;
+
+    razorpayMocks.ordersCreate.mockImplementation(async (input) => ({
+      id: gatewayOrderId,
+      amount: input.amount,
+      currency: input.currency,
+      receipt: input.receipt,
+    }));
+
+    // Create the internal payment attempt.
+    const paymentOrderResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(200);
+
+    const paymentId = paymentOrderResponse.body.data.paymentId;
+
+    // Cancel the order before the payment capture webhook arrives.
+    await request(app)
+      .patch(`/api/orders/${orderId}/cancel`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        reason: "Customer changed their mind",
+      })
+      .expect(200);
+
+    // Prepare a genuine captured payment event.
+    const gatewayPaymentId = `pay_gateway_cancelled_${randomUUID()}`;
+    const eventId = `evt_webhook_cancelled_${randomUUID()}`;
+
+    webhookEventIds.push(eventId);
+
+    const payload = {
+      payment: {
+        entity: {
+          id: gatewayPaymentId,
+          order_id: gatewayOrderId,
+          amount: 25100,
+          currency: "INR",
+          status: "captured",
+        },
+      },
+    };
+
+    // Act: process the captured payment webhook.
+    const result = await processRazorpayWebhookEvent({
+      eventId,
+      event: "payment.captured",
+      payload,
+    });
+
+    // Assert: payment is captured, but requires reconciliation.
+    expect(result).toMatchObject({
+      duplicate: false,
+      status: "REVIEW_REQUIRED",
+    });
+
+    const payment = await prisma.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+    });
+
+    expect(payment).toMatchObject({
+      orderId,
+      gatewayOrderId,
+      gatewayPaymentId,
+      status: "CAPTURED",
+    });
+
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+    });
+
+    expect(order.status).toBe("CANCELLED");
+    expect(order.paymentStatus).toBe("PENDING");
+
+    const webhookEvent = await prisma.razorpayWebhookEvent.findUniqueOrThrow({
+      where: { eventId },
+    });
+
+    expect(webhookEvent.status).toBe("REVIEW_REQUIRED");
+    expect(webhookEvent.processedAt).toBeInstanceOf(Date);
+  });
 });
