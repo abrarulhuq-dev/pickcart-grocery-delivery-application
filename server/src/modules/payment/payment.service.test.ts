@@ -1131,5 +1131,50 @@ describe("Payment Service", () => {
         }),
       );
     });
+
+    it("should reject a webhook when the payment amount does not match", async () => {
+      const paymentId = "33333333-3333-4333-8333-333333333333";
+
+      mocks.paymentFindFirst.mockResolvedValueOnce({
+        id: paymentId,
+        orderId,
+      });
+
+      mocks.paymentFindUnique.mockResolvedValueOnce({
+        id: paymentId,
+        orderId,
+        gatewayOrderId: "order_razorpay_123",
+        gatewayPaymentId: null,
+        amountPaise: 12550,
+        currency: "INR",
+        status: "CREATED",
+      });
+
+      await expect(
+        processRazorpayWebhookEvent({
+          eventId: "evt_amount_mismatch_123",
+          event: "payment.captured",
+          payload: {
+            payment: {
+              entity: {
+                id: "pay_captured_123",
+                order_id: "order_razorpay_123",
+                amount: 9999,
+                currency: "INR",
+                status: "captured",
+              },
+            },
+          },
+        }),
+      ).rejects.toMatchObject({
+        message: "Webhook payment details do not match our records",
+        statusCode: 409,
+      });
+
+      expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
+      expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
+    });
+
+    
   });
 });
