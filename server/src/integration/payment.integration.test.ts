@@ -1170,4 +1170,87 @@ describe("Payment integration", () => {
 
     expect(webhookEventCount).toBe(1);
   });
+
+  it("should process a failed Razorpay webhook without changing order payment status", async () => {
+    // Arrange: create an ONLINE order.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      })
+      .expect(201);
+
+    const orderId = orderResponse.body.data.id;
+    const gatewayOrderId = `order_gateway_failed_${randomUUID()}`;
+
+    razorpayMocks.ordersCreate.mockImplementation(async (input) => ({
+      id: gatewayOrderId,
+      amount: input.amount,
+      currency: input.currency,
+      receipt: input.receipt,
+    }));
+
+    // Create the payment attempt.
+    const paymentOrderResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(200);
+
+    const paymentId = paymentOrderResponse.body.data.paymentId;
+
+    const eventId = `evt_webhook_failed_${randomUUID()}`;
+    webhookEventIds.push(eventId);
+
+    const payload = {
+      payment: {
+        entity: {
+          id: `pay_gateway_failed_${randomUUID()}`,
+          order_id: gatewayOrderId,
+          amount: 25100,
+          currency: "INR",
+          status: "failed",
+          error_code: "BAD_REQUEST_ERROR",
+          error_description: "Payment declined",
+        },
+      },
+    };
+
+    // Act: process the failed webhook.
+    const result = await processRazorpayWebhookEvent({
+      eventId,
+      event: "payment.failed",
+      payload,
+    });
+
+    expect(result).toMatchObject({
+      duplicate: false,
+      status: "PROCESSED",
+    });
+
+    // Verify the payment attempt.
+    const payment = await prisma.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+    });
+
+    expect(payment.status).toBe("FAILED");
+    expect(payment.failureCode).toBe("BAD_REQUEST_ERROR");
+    expect(payment.failureDescription).toBe("Payment declined");
+
+    // Verify the order remains unpaid and placed.
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+    });
+
+    expect(order.paymentStatus).toBe("PENDING");
+    expect(order.status).toBe("PLACED");
+
+    // Verify the webhook event was persisted.
+    const webhookEvent = await prisma.razorpayWebhookEvent.findUniqueOrThrow({
+      where: { eventId },
+    });
+
+    expect(webhookEvent.status).toBe("PROCESSED");
+  });
 });
