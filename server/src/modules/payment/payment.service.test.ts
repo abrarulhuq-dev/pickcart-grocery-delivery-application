@@ -983,5 +983,81 @@ describe("Payment Service", () => {
 
       expect(mocks.paymentFindFirst).not.toHaveBeenCalled();
     });
+
+    it("should process a captured payment webhook", async () => {
+      const paymentId = "33333333-3333-4333-8333-333333333333";
+      const gatewayPaymentId = "pay_captured_123";
+      const gatewayOrderId = "order_razorpay_123";
+
+      const payment = {
+        id: paymentId,
+        orderId,
+        gatewayOrderId,
+        gatewayPaymentId: null,
+        amountPaise: 12550,
+        currency: "INR",
+        status: "CREATED",
+        order: {
+          paymentStatus: "PENDING",
+        },
+      };
+
+      mocks.paymentFindFirst.mockResolvedValueOnce({
+        id: paymentId,
+        orderId,
+      });
+
+      mocks.paymentFindUnique
+        // Webhook service loads the payment.
+        .mockResolvedValueOnce(payment)
+
+        // Capture helper loads the initial payment.
+        .mockResolvedValueOnce(payment)
+
+        // Capture helper re-reads the payment after locking.
+        .mockResolvedValueOnce(payment);
+      mocks.paymentUpdateMany.mockResolvedValueOnce({ count: 1 });
+      mocks.orderUpdateMany.mockResolvedValueOnce({ count: 1 });
+      mocks.paymentFindUniqueOrThrow.mockResolvedValue({
+        ...payment,
+        gatewayPaymentId,
+        status: "CAPTURED",
+        order: {
+          paymentStatus: "PAID",
+        },
+      });
+
+      const result = await processRazorpayWebhookEvent({
+        eventId: "evt_captured_123",
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: gatewayPaymentId,
+              order_id: gatewayOrderId,
+              amount: 12550,
+              currency: "INR",
+              status: "captured",
+            },
+          },
+        },
+      });
+
+      expect(result).toEqual({
+        duplicate: false,
+        status: "PROCESSED",
+      });
+
+      expect(mocks.paymentUpdateMany).toHaveBeenCalled();
+      expect(mocks.orderUpdateMany).toHaveBeenCalled();
+      expect(mocks.webhookEventUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { eventId: "evt_captured_123" },
+          data: expect.objectContaining({
+            status: "PROCESSED",
+          }),
+        }),
+      );
+    });
   });
 });
