@@ -32,6 +32,7 @@ vi.mock("../lib/razorpay.js", () => ({
 import app from "../app.js";
 import { prisma } from "../lib/prisma.js";
 import { env } from "../Config/env.js";
+import { processRazorpayWebhookEvent } from "../modules/payment/payment.service.js";
 
 describe("Payment integration", () => {
   const customerEmail = `payment-customer-${randomUUID()}@test.com`;
@@ -49,6 +50,8 @@ describe("Payment integration", () => {
   let addressId: string;
   let productId: string;
   let inventoryId: string;
+
+  const webhookEventIds: string[] = [];
 
   async function cleanupTestData() {
     if (!customerId) return;
@@ -83,6 +86,18 @@ describe("Payment integration", () => {
     await prisma.address.deleteMany({
       where: { userId: customerId },
     });
+
+    if (webhookEventIds.length > 0) {
+      await prisma.razorpayWebhookEvent.deleteMany({
+        where: {
+          eventId: {
+            in: webhookEventIds,
+          },
+        },
+      });
+
+      webhookEventIds.length = 0;
+    }
   }
 
   beforeAll(async () => {
@@ -1035,5 +1050,124 @@ describe("Payment integration", () => {
     });
 
     expect(order?.paymentStatus).toBe("PENDING");
+  });
+
+  it("should process a captured Razorpay webhook and mark the order as PAID", async () => {
+    // Arrange: create a real ONLINE order.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      })
+      .expect(201);
+
+    const orderId = orderResponse.body.data.id;
+
+    const gatewayOrderId = `order_gateway_webhook_${randomUUID()}`;
+
+    // Mock Razorpay order creation.
+    razorpayMocks.ordersCreate.mockImplementation(async (input) => ({
+      id: gatewayOrderId,
+      amount: input.amount,
+      currency: input.currency,
+      receipt: input.receipt,
+    }));
+
+    // Create the internal payment attempt.
+    const paymentOrderResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(200);
+
+    const paymentId = paymentOrderResponse.body.data.paymentId;
+
+    // Prepare a captured Razorpay payment event.
+    const gatewayPaymentId = `pay_gateway_webhook_${randomUUID()}`;
+    const eventId = `evt_webhook_captured_${randomUUID()}`;
+
+    webhookEventIds.push(eventId);
+
+    const payload = {
+      payment: {
+        entity: {
+          id: gatewayPaymentId,
+          order_id: gatewayOrderId,
+          amount: 25100,
+          currency: "INR",
+          status: "captured",
+        },
+      },
+    };
+
+    // Act: process the webhook event through the real service.
+    const result = await processRazorpayWebhookEvent({
+      eventId,
+      event: "payment.captured",
+      payload,
+    });
+
+    // Assert: webhook was processed.
+    expect(result).toMatchObject({
+      duplicate: false,
+      status: "PROCESSED",
+    });
+
+    const duplicateResult = await processRazorpayWebhookEvent({
+      eventId,
+      event: "payment.captured",
+      payload,
+    });
+
+    // The second delivery must be recognized as a duplicate.
+    expect(duplicateResult).toMatchObject({
+      duplicate: true,
+      status: "DUPLICATE",
+    });
+
+    // Assert: payment attempt was updated in PostgreSQL.
+    const payment = await prisma.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+    });
+
+    expect(payment).toMatchObject({
+      orderId,
+      gatewayOrderId,
+      gatewayPaymentId,
+      amountPaise: 25100,
+      currency: "INR",
+      status: "CAPTURED",
+    });
+
+    // Assert: order payment status was updated.
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+    });
+
+    expect(order.paymentStatus).toBe("PAID");
+
+    // Payment confirmation must not change delivery status.
+    expect(order.status).toBe("PLACED");
+
+    // Assert: webhook event was persisted.
+    const webhookEvent = await prisma.razorpayWebhookEvent.findUniqueOrThrow({
+      where: { eventId },
+    });
+
+    expect(webhookEvent).toMatchObject({
+      eventId,
+      event: "payment.captured",
+      status: "PROCESSED",
+    });
+
+    expect(webhookEvent.processedAt).toBeInstanceOf(Date);
+
+    // Only one webhook event should exist for this event ID.
+    const webhookEventCount = await prisma.razorpayWebhookEvent.count({
+      where: { eventId },
+    });
+
+    expect(webhookEventCount).toBe(1);
   });
 });
