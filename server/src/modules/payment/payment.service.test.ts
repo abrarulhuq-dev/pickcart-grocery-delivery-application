@@ -1059,5 +1059,77 @@ describe("Payment Service", () => {
         }),
       );
     });
+
+    it("should mark a payment attempt as FAILED when payment.failed webhook arrives", async () => {
+      const paymentId = "33333333-3333-4333-8333-333333333333";
+      const gatewayOrderId = "order_razorpay_123";
+      const gatewayPaymentId = "pay_failed_123";
+
+      const payment = {
+        id: paymentId,
+        orderId,
+        gatewayOrderId,
+        gatewayPaymentId: null,
+        amountPaise: 12550,
+        currency: "INR",
+        status: "CREATED",
+      };
+
+      mocks.paymentFindFirst.mockResolvedValueOnce({
+        id: paymentId,
+        orderId,
+      });
+
+      mocks.paymentFindUnique.mockResolvedValueOnce(payment);
+
+      mocks.paymentUpdateMany.mockResolvedValueOnce({ count: 1 });
+
+      const result = await processRazorpayWebhookEvent({
+        eventId: "evt_failed_123",
+        event: "payment.failed",
+        payload: {
+          payment: {
+            entity: {
+              id: gatewayPaymentId,
+              order_id: gatewayOrderId,
+              amount: 12550,
+              currency: "INR",
+              status: "failed",
+              error_code: "BAD_REQUEST_ERROR",
+              error_description: "Payment declined",
+            },
+          },
+        },
+      });
+
+      expect(result).toEqual({
+        duplicate: false,
+        status: "PROCESSED",
+      });
+
+      expect(mocks.paymentUpdateMany).toHaveBeenCalledWith({
+        where: {
+          id: paymentId,
+          status: {
+            in: ["CREATING", "CREATED", "AUTHORIZED"],
+          },
+          gatewayPaymentId: null,
+        },
+        data: {
+          status: "FAILED",
+          failureCode: "BAD_REQUEST_ERROR",
+          failureDescription: "Payment declined",
+        },
+      });
+
+      expect(mocks.webhookEventUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { eventId: "evt_failed_123" },
+          data: expect.objectContaining({
+            status: "PROCESSED",
+          }),
+        }),
+      );
+    });
   });
 });
