@@ -1253,4 +1253,103 @@ describe("Payment integration", () => {
 
     expect(webhookEvent.status).toBe("PROCESSED");
   });
+
+  it("should ignore a late failed webhook after payment capture", async () => {
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      })
+      .expect(201);
+
+    const orderId = orderResponse.body.data.id;
+    const gatewayOrderId = `order_gateway_late_${randomUUID()}`;
+
+    razorpayMocks.ordersCreate.mockImplementation(async (input) => ({
+      id: gatewayOrderId,
+      amount: input.amount,
+      currency: input.currency,
+      receipt: input.receipt,
+    }));
+
+    const paymentOrderResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(200);
+
+    const paymentId = paymentOrderResponse.body.data.paymentId;
+
+    const gatewayPaymentId = `pay_gateway_late_${randomUUID()}`;
+
+    const capturedEventId = `evt_captured_${randomUUID()}`;
+    const failedEventId = `evt_failed_${randomUUID()}`;
+
+    webhookEventIds.push(capturedEventId, failedEventId);
+
+    const capturedPayload = {
+      payment: {
+        entity: {
+          id: gatewayPaymentId,
+          order_id: gatewayOrderId,
+          amount: 25100,
+          currency: "INR",
+          status: "captured",
+        },
+      },
+    };
+
+    const failedPayload = {
+      payment: {
+        entity: {
+          id: gatewayPaymentId,
+          order_id: gatewayOrderId,
+          amount: 25100,
+          currency: "INR",
+          status: "failed",
+          error_code: "PAYMENT_ERROR",
+          error_description: "Late failure event",
+        },
+      },
+    };
+
+    // First, process the captured event.
+    const capturedResult = await processRazorpayWebhookEvent({
+      eventId: capturedEventId,
+      event: "payment.captured",
+      payload: capturedPayload,
+    });
+
+    expect(capturedResult.status).toBe("PROCESSED");
+
+    // Then, process the delayed failed event.
+    const failedResult = await processRazorpayWebhookEvent({
+      eventId: failedEventId,
+      event: "payment.failed",
+      payload: failedPayload,
+    });
+
+    expect(failedResult.status).toBe("IGNORED");
+
+    // Verify the captured payment was not downgraded.
+    const payment = await prisma.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+    });
+
+    expect(payment.status).toBe("CAPTURED");
+    expect(payment.gatewayPaymentId).toBe(gatewayPaymentId);
+
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+    });
+
+    expect(order.paymentStatus).toBe("PAID");
+
+    const failedEvent = await prisma.razorpayWebhookEvent.findUniqueOrThrow({
+      where: { eventId: failedEventId },
+    });
+
+    expect(failedEvent.status).toBe("IGNORED");
+  });
 });
