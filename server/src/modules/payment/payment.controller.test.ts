@@ -4,6 +4,7 @@ import {
   razorpayWebhookController,
   verifyPaymentController,
 } from "./payment.controller.js";
+import { PaymentServiceError } from "./payment.service.js";
 
 const mocks = vi.hoisted(() => ({
   createRazorpayOrder: vi.fn(),
@@ -506,6 +507,52 @@ describe("Payment Controller", () => {
           status: "DUPLICATE",
         },
       });
+    });
+
+    it("should forward webhook processing errors to Express", async () => {
+      mocks.webhookSecret = "test_webhook_secret";
+      mocks.verifyRazorpayWebhookSignature.mockReturnValue(true);
+
+      const serviceError = new Error("Webhook processing failed");
+
+      mocks.processRazorpayWebhookEvent.mockRejectedValue(serviceError);
+
+      const webhookPayload = {
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_test_123",
+              order_id: "order_razorpay_123",
+              amount: 12550,
+              currency: "INR",
+              status: "captured",
+            },
+          },
+        },
+      };
+
+      const testRawBody = Buffer.from(JSON.stringify(webhookPayload));
+
+      const req = {
+        body: testRawBody,
+        headers: {
+          "x-razorpay-signature": validSignature,
+          "x-razorpay-event-id": "evt_error_123",
+        },
+      } as any;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+      const next = vi.fn();
+
+      await razorpayWebhookController(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(serviceError);
+      expect(res.status).not.toHaveBeenCalledWith(200);
     });
   });
 });
