@@ -452,5 +452,60 @@ describe("Payment Controller", () => {
 
       expect(mocks.processRazorpayWebhookEvent).not.toHaveBeenCalled();
     });
+
+    it("should acknowledge duplicate webhook events with HTTP 200", async () => {
+      mocks.webhookSecret = "test_webhook_secret";
+      mocks.verifyRazorpayWebhookSignature.mockReturnValue(true);
+
+      mocks.processRazorpayWebhookEvent.mockResolvedValue({
+        duplicate: true,
+        status: "DUPLICATE",
+      });
+
+      const webhookPayload = {
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_test_123",
+              order_id: "order_razorpay_123",
+              amount: 12550,
+              currency: "INR",
+              status: "captured",
+            },
+          },
+        },
+      };
+
+      const duplicateRawBody = Buffer.from(JSON.stringify(webhookPayload));
+
+      const req = {
+        body: duplicateRawBody,
+        headers: {
+          "x-razorpay-signature": validSignature,
+          "x-razorpay-event-id": "evt_duplicate_123",
+        },
+      } as any;
+
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis(),
+      } as any;
+
+      const next = vi.fn();
+
+      await razorpayWebhookController(req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        message: "Webhook received",
+        data: {
+          duplicate: true,
+          status: "DUPLICATE",
+        },
+      });
+    });
   });
 });
