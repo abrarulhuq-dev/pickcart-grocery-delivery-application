@@ -3,7 +3,10 @@ import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/AppError.js";
 import { razorpay } from "../../lib/razorpay.js";
 import { env } from "../../Config/env.js";
-import { VerifyPaymentInput } from "./payment.validation.js";
+import {
+  razorpayWebhookPaymentSchema,
+  VerifyPaymentInput,
+} from "./payment.validation.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 
 export class PaymentServiceError extends AppError {
@@ -38,6 +41,12 @@ type CapturePaymentInput = {
 type VerifyPaymentServiceInput = {
   userId: string;
   body: VerifyPaymentInput;
+};
+
+type ProcessRazorpayWebhookInput = {
+  eventId: string;
+  event: string;
+  payload: unknown;
 };
 
 function verifyRazorpaySignature(
@@ -575,4 +584,255 @@ export function verifyRazorpayWebhookSignature(
 
   // Compare signatures in constant time.
   return timingSafeEqual(expectedSignature, receivedSignature);
+}
+
+export async function processRazorpayWebhookEvent({
+  eventId,
+  event,
+  payload,
+}: ProcessRazorpayWebhookInput) {
+  const supportedEvents = ["payment.captured", "payment.failed"];
+
+  // Validate payment payload only for events we support.
+  let gatewayPayment:
+    | {
+        id: string;
+        order_id: string;
+        amount: number;
+        currency: string;
+        status: string;
+        error_code?: string | null;
+        error_description?: string | null;
+      }
+    | undefined;
+
+  if (supportedEvents.includes(event)) {
+    const parsedPayload = razorpayWebhookPaymentSchema.safeParse(payload);
+
+    if (!parsedPayload.success) {
+      throw new PaymentServiceError(
+        "Invalid Razorpay webhook payment payload",
+        400,
+      );
+    }
+
+    gatewayPayment = parsedPayload.data.payment.entity;
+  }
+
+  return prisma.$transaction(async (tx) => {
+    // 1. Register the event.
+    // skipDuplicates prevents processing the same Razorpay event twice.
+    const eventInsert = await tx.razorpayWebhookEvent.createMany({
+      data: {
+        eventId,
+        event,
+        status: "IGNORED",
+      },
+      skipDuplicates: true,
+    });
+
+    // An event with this ID has already been recorded.
+    if (eventInsert.count === 0) {
+      return {
+        duplicate: true,
+        status: "DUPLICATE" as const,
+      };
+    }
+
+    // 2. Ignore events that we don't currently support.
+    if (!gatewayPayment) {
+      await tx.razorpayWebhookEvent.update({
+        where: { eventId },
+        data: {
+          status: "IGNORED",
+          processedAt: new Date(),
+        },
+      });
+
+      return {
+        duplicate: false,
+        status: "IGNORED" as const,
+      };
+    }
+
+    // 3. Find our internal payment attempt.
+    const initialPayment = await tx.payment.findFirst({
+      where: {
+        gatewayOrderId: gatewayPayment.order_id,
+      },
+      select: {
+        id: true,
+        orderId: true,
+      },
+    });
+
+    // A valid Razorpay event may refer to an order that
+    // does not belong to our application.
+    if (!initialPayment) {
+      await tx.razorpayWebhookEvent.update({
+        where: { eventId },
+        data: {
+          status: "IGNORED",
+          processedAt: new Date(),
+        },
+      });
+
+      return {
+        duplicate: false,
+        status: "IGNORED" as const,
+      };
+    }
+
+    // 4. Lock the order first.
+    await tx.$queryRaw`
+      SELECT "id"
+      FROM "orders"
+      WHERE "id" = ${initialPayment.orderId}::uuid
+      FOR UPDATE
+    `;
+
+    // Then lock the payment attempt.
+    await tx.$queryRaw`
+      SELECT "id"
+      FROM "payments"
+      WHERE "id" = ${initialPayment.id}::uuid
+      FOR UPDATE
+    `;
+
+    // 5. Re-read the payment after acquiring locks.
+    const payment = await tx.payment.findUnique({
+      where: {
+        id: initialPayment.id,
+      },
+    });
+
+    if (!payment) {
+      throw new PaymentServiceError("Payment attempt not found", 404);
+    }
+
+    // 6. Verify the gateway details against our database.
+    if (
+      payment.gatewayOrderId !== gatewayPayment.order_id ||
+      payment.amountPaise !== gatewayPayment.amount ||
+      payment.currency !== gatewayPayment.currency
+    ) {
+      throw new PaymentServiceError(
+        "Webhook payment details do not match our records",
+        409,
+      );
+    }
+
+    // 7. Handle payment.captured.
+    if (event === "payment.captured") {
+      if (gatewayPayment.status !== "captured") {
+        throw new PaymentServiceError("Razorpay payment is not captured", 409);
+      }
+
+      // Reuse the same capture logic as checkout verification.
+      // Both operations run inside this transaction.
+      await markPaymentAsCapturedInTransaction(tx, {
+        paymentId: payment.id,
+        razorpayPaymentId: gatewayPayment.id,
+      });
+
+      await tx.razorpayWebhookEvent.update({
+        where: { eventId },
+        data: {
+          status: "PROCESSED",
+          processedAt: new Date(),
+        },
+      });
+
+      return {
+        duplicate: false,
+        status: "PROCESSED" as const,
+      };
+    }
+
+    // 8. Handle payment.failed.
+    if (event === "payment.failed") {
+      if (gatewayPayment.status !== "failed") {
+        throw new PaymentServiceError(
+          "Razorpay payment is not in failed status",
+          409,
+        );
+      }
+
+      // Never overwrite an already captured payment.
+      if (payment.status === "CAPTURED" || payment.gatewayPaymentId !== null) {
+        await tx.razorpayWebhookEvent.update({
+          where: { eventId },
+          data: {
+            status: "IGNORED",
+            processedAt: new Date(),
+          },
+        });
+
+        return {
+          duplicate: false,
+          status: "IGNORED" as const,
+        };
+      }
+
+      // A previous failed event may already have updated this attempt.
+      if (payment.status === "FAILED") {
+        await tx.razorpayWebhookEvent.update({
+          where: { eventId },
+          data: {
+            status: "PROCESSED",
+            processedAt: new Date(),
+          },
+        });
+
+        return {
+          duplicate: false,
+          status: "PROCESSED" as const,
+        };
+      }
+
+      if (!["CREATING", "CREATED", "AUTHORIZED"].includes(payment.status)) {
+        throw new PaymentServiceError(
+          "Payment attempt cannot be marked as failed",
+          409,
+        );
+      }
+
+      const paymentUpdate = await tx.payment.updateMany({
+        where: {
+          id: payment.id,
+          status: {
+            in: ["CREATING", "CREATED", "AUTHORIZED"],
+          },
+          gatewayPaymentId: null,
+        },
+        data: {
+          status: "FAILED",
+          failureCode: gatewayPayment.error_code ?? null,
+          failureDescription: gatewayPayment.error_description ?? null,
+        },
+      });
+
+      if (paymentUpdate.count !== 1) {
+        throw new PaymentServiceError(
+          "Payment attempt has already been processed or changed",
+          409,
+        );
+      }
+
+      await tx.razorpayWebhookEvent.update({
+        where: { eventId },
+        data: {
+          status: "PROCESSED",
+          processedAt: new Date(),
+        },
+      });
+
+      return {
+        duplicate: false,
+        status: "PROCESSED" as const,
+      };
+    }
+
+    throw new PaymentServiceError("Unsupported Razorpay webhook event", 400);
+  });
 }
