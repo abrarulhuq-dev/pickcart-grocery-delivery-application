@@ -1522,4 +1522,108 @@ describe("Payment integration", () => {
     expect(webhookEvent.status).toBe("REVIEW_REQUIRED");
     expect(webhookEvent.processedAt).toBeInstanceOf(Date);
   });
+
+  it("should preserve an unexpected second captured payment ID for the same attempt", async () => {
+    // Arrange: create an ONLINE order.
+    const orderResponse = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({
+        addressId,
+        paymentMethod: "ONLINE",
+      })
+      .expect(201);
+
+    const orderId = orderResponse.body.data.id;
+    const gatewayOrderId = `order_same_attempt_${randomUUID()}`;
+
+    razorpayMocks.ordersCreate.mockImplementation(async (input) => ({
+      id: gatewayOrderId,
+      amount: input.amount,
+      currency: input.currency,
+      receipt: input.receipt,
+    }));
+
+    const paymentOrderResponse = await request(app)
+      .post(`/api/payment/orders/${orderId}`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .expect(200);
+
+    const paymentId = paymentOrderResponse.body.data.paymentId;
+
+    const firstGatewayPaymentId = `pay_first_${randomUUID()}`;
+    const secondGatewayPaymentId = `pay_second_${randomUUID()}`;
+
+    const firstEventId = `evt_first_capture_${randomUUID()}`;
+    const secondEventId = `evt_second_capture_${randomUUID()}`;
+
+    webhookEventIds.push(firstEventId, secondEventId);
+
+    const createPayload = (gatewayPaymentId: string) => ({
+      payment: {
+        entity: {
+          id: gatewayPaymentId,
+          order_id: gatewayOrderId,
+          amount: 25100,
+          currency: "INR",
+          status: "captured",
+        },
+      },
+    });
+
+    // First captured payment.
+    const firstResult = await processRazorpayWebhookEvent({
+      eventId: firstEventId,
+      event: "payment.captured",
+      payload: createPayload(firstGatewayPaymentId),
+    });
+
+    expect(firstResult.status).toBe("PROCESSED");
+
+    // Unexpected second captured payment against the same attempt.
+    const secondResult = await processRazorpayWebhookEvent({
+      eventId: secondEventId,
+      event: "payment.captured",
+      payload: createPayload(secondGatewayPaymentId),
+    });
+
+    expect(secondResult).toMatchObject({
+      duplicate: false,
+      status: "REVIEW_REQUIRED",
+    });
+
+    // The original payment ID must never be overwritten.
+    const payment = await prisma.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+    });
+
+    expect(payment).toMatchObject({
+      status: "CAPTURED",
+      gatewayPaymentId: firstGatewayPaymentId,
+    });
+
+    // The unexpected charge details must be preserved on its webhook event.
+    const secondEvent = await prisma.razorpayWebhookEvent.findUniqueOrThrow({
+      where: { eventId: secondEventId },
+    });
+
+    expect(secondEvent).toMatchObject({
+      eventId: secondEventId,
+      status: "REVIEW_REQUIRED",
+      gatewayPaymentId: secondGatewayPaymentId,
+      gatewayOrderId,
+      amountPaise: 25100,
+      currency: "INR",
+    });
+
+    expect(secondEvent.processedAt).toBeInstanceOf(Date);
+
+    // The original order remains paid.
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+    });
+
+    expect(order.paymentStatus).toBe("PAID");
+    expect(order.status).toBe("PLACED");
+  });
 });
