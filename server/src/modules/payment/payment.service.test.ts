@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   orderUpdateMany: vi.fn(),
   webhookEventCreateMany: vi.fn(),
   webhookEventUpdate: vi.fn(),
+  orderFindUnique: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -71,6 +72,7 @@ const tx = {
   order: {
     findFirst: mocks.orderFindFirst,
     updateMany: mocks.orderUpdateMany,
+    findUnique: mocks.orderFindUnique,
   },
 
   payment: {
@@ -161,6 +163,14 @@ describe("Payment Service", () => {
       status: "PROCESSED",
       processedAt: new Date(),
     });
+
+    mocks.orderFindUnique.mockResolvedValue({
+      id: "order-123",
+      status: "PLACED",
+      paymentStatus: "PENDING",
+    });
+
+    mocks.paymentFindFirst.mockResolvedValue(null);
   });
 
   describe("reservePaymentAttempt", () => {
@@ -1178,6 +1188,10 @@ describe("Payment Service", () => {
     it("should ignore a failed webhook for an already captured payment", async () => {
       const paymentId = "33333333-3333-4333-8333-333333333333";
 
+      // Clear previous implementations and queued one-time responses.
+      mocks.paymentFindFirst.mockReset();
+      mocks.paymentFindUnique.mockReset();
+
       mocks.paymentFindFirst.mockResolvedValueOnce({
         id: paymentId,
         orderId,
@@ -1191,6 +1205,12 @@ describe("Payment Service", () => {
         amountPaise: 12550,
         currency: "INR",
         status: "CAPTURED",
+      });
+
+      mocks.orderFindUnique.mockResolvedValueOnce({
+        id: orderId,
+        status: "PLACED",
+        paymentStatus: "PAID",
       });
 
       const result = await processRazorpayWebhookEvent({
