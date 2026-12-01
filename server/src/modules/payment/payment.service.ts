@@ -586,6 +586,135 @@ export function verifyRazorpayWebhookSignature(
   return timingSafeEqual(expectedSignature, receivedSignature);
 }
 
+async function captureWebhookPaymentInTransaction(
+  tx: Prisma.TransactionClient,
+  {
+    payment,
+    razorpayPaymentId,
+  }: {
+    payment: {
+      id: string;
+      orderId: string;
+      status: string;
+      gatewayPaymentId: string | null;
+    };
+    razorpayPaymentId: string;
+  },
+): Promise<{ reviewRequired: boolean }> {
+  // The caller already holds the order and payment row locks.
+
+  const order = await tx.order.findUnique({
+    where: { id: payment.orderId },
+    select: {
+      id: true,
+      status: true,
+      paymentStatus: true,
+    },
+  });
+
+  if (!order) {
+    throw new PaymentServiceError("Order not found", 404);
+  }
+
+  // An identical captured callback is safe to process again.
+  if (
+    payment.status === "CAPTURED" &&
+    payment.gatewayPaymentId === razorpayPaymentId
+  ) {
+    const anotherCapturedPayment = await tx.payment.findFirst({
+      where: {
+        orderId: payment.orderId,
+        id: { not: payment.id },
+        status: "CAPTURED",
+      },
+      select: { id: true },
+    });
+
+    return {
+      reviewRequired:
+        order.status === "CANCELLED" ||
+        order.status === "FAILED" ||
+        order.paymentStatus !== "PAID" ||
+        anotherCapturedPayment !== null,
+    };
+  }
+
+  // Never overwrite an existing gateway payment ID.
+  if (payment.gatewayPaymentId !== null) {
+    throw new PaymentServiceError(
+      "Payment attempt already has a different gateway payment ID",
+      409,
+    );
+  }
+
+  // A captured event takes precedence over a stale failed event.
+  if (!["CREATED", "AUTHORIZED", "FAILED"].includes(payment.status)) {
+    throw new PaymentServiceError(
+      "Payment attempt cannot be captured in its current state",
+      409,
+    );
+  }
+
+  const paymentUpdate = await tx.payment.updateMany({
+    where: {
+      id: payment.id,
+      status: {
+        in: ["CREATED", "AUTHORIZED", "FAILED"],
+      },
+      gatewayPaymentId: null,
+    },
+    data: {
+      gatewayPaymentId: razorpayPaymentId,
+      status: "CAPTURED",
+    },
+  });
+
+  if (paymentUpdate.count !== 1) {
+    throw new PaymentServiceError(
+      "Payment attempt has already been processed or changed",
+      409,
+    );
+  }
+
+  // Another attempt may already have successfully captured payment.
+  const anotherCapturedPayment = await tx.payment.findFirst({
+    where: {
+      orderId: payment.orderId,
+      id: { not: payment.id },
+      status: "CAPTURED",
+    },
+    select: { id: true },
+  });
+
+  // Only mark the order paid when this is its first valid capture
+  // and the order is still eligible for payment.
+  if (
+    order.paymentStatus === "PENDING" &&
+    !["CANCELLED", "FAILED"].includes(order.status) &&
+    !anotherCapturedPayment
+  ) {
+    const orderUpdate = await tx.order.updateMany({
+      where: {
+        id: order.id,
+        paymentStatus: "PENDING",
+        status: {
+          notIn: ["CANCELLED", "FAILED"],
+        },
+      },
+      data: {
+        paymentStatus: "PAID",
+      },
+    });
+
+    if (orderUpdate.count === 1) {
+      return { reviewRequired: false };
+    }
+  }
+
+  // The captured charge is preserved, but requires reconciliation.
+  return { reviewRequired: true };
+}
+
 export async function processRazorpayWebhookEvent({
   eventId,
   event,
@@ -723,29 +852,38 @@ export async function processRazorpayWebhookEvent({
     }
 
     // 7. Handle payment.captured.
+
+    // 7. Handle payment.captured.
     if (event === "payment.captured") {
       if (gatewayPayment.status !== "captured") {
         throw new PaymentServiceError("Razorpay payment is not captured", 409);
       }
 
-      // Reuse the same capture logic as checkout verification.
-      // Both operations run inside this transaction.
-      await markPaymentAsCapturedInTransaction(tx, {
-        paymentId: payment.id,
+      const captureResult = await captureWebhookPaymentInTransaction(tx, {
+        payment: {
+          id: payment.id,
+          orderId: payment.orderId,
+          status: payment.status,
+          gatewayPaymentId: payment.gatewayPaymentId,
+        },
         razorpayPaymentId: gatewayPayment.id,
       });
+
+      const eventStatus = captureResult.reviewRequired
+        ? "REVIEW_REQUIRED"
+        : "PROCESSED";
 
       await tx.razorpayWebhookEvent.update({
         where: { eventId },
         data: {
-          status: "PROCESSED",
+          status: eventStatus,
           processedAt: new Date(),
         },
       });
 
       return {
         duplicate: false,
-        status: "PROCESSED" as const,
+        status: eventStatus,
       };
     }
 
