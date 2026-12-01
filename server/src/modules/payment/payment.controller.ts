@@ -1,6 +1,12 @@
 import { RequestHandler } from "express";
-import { createRazorpayOrder, verifyPayment, verifyRazorpayWebhookSignature } from "./payment.service.js";
+import {
+  createRazorpayOrder,
+  processRazorpayWebhookEvent,
+  verifyPayment,
+  verifyRazorpayWebhookSignature,
+} from "./payment.service.js";
 import { env } from "../../Config/env.js";
+import { razorpayWebhookEnvelopeSchema } from "./payment.validation.js";
 
 export const createPaymentOrderController: RequestHandler = async (
   req,
@@ -49,50 +55,87 @@ export const razorpayWebhookController: RequestHandler = async (
   res,
   next,
 ) => {
-  try {
-    const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET;
+  const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET;
 
-    // Do not accept unverified webhooks.
-    if (!webhookSecret) {
-      return res.status(503).json({
-        success: false,
-        message: "Webhook signature verification is not configured",
-      });
-    }
-
-    if (!Buffer.isBuffer(req.body)) {
-      return res.status(415).json({
-        success: false,
-        message: "Expected a raw webhook request body",
-      });
-    }
-
-    const signature = req.headers["x-razorpay-signature"];
-
-    if (typeof signature !== "string") {
-      return res.status(400).json({
-        success: false,
-        message: "Missing webhook signature",
-      });
-    }
-
-    const isValid = verifyRazorpayWebhookSignature(
-      req.body,
-      signature,
-      webhookSecret,
-    );
-
-    if (!isValid) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid webhook signature",
-      });
-    }
-
-    // Signature is valid, but event processing is not implemented yet.
-    return res.status(501).json({
+  // Never process webhooks without a configured secret.
+  if (!webhookSecret) {
+    return res.status(503).json({
       success: false,
-      message: "Webhook event processing is not implemented",
+      message: "Webhook signature verification is not configured",
+    });
+  }
+
+  // The webhook route must receive the raw request body.
+  if (!Buffer.isBuffer(req.body)) {
+    return res.status(415).json({
+      success: false,
+      message: "Expected raw webhook request body",
+    });
+  }
+
+  const signature = req.headers["x-razorpay-signature"];
+
+  if (typeof signature !== "string") {
+    return res.status(400).json({
+      success: false,
+      message: "Missing Razorpay webhook signature",
+    });
+  }
+
+  // Verify signature before parsing or processing the payload.
+  const isValid = verifyRazorpayWebhookSignature(
+    req.body,
+    signature,
+    webhookSecret,
+  );
+
+  if (!isValid) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid Razorpay webhook signature",
+    });
+  }
+
+  const eventId = req.headers["x-razorpay-event-id"];
+
+  if (typeof eventId !== "string" || eventId.trim().length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Missing Razorpay webhook event ID",
+    });
+  }
+
+  let payload: unknown;
+
+  try {
+    payload = JSON.parse(req.body.toString("utf8"));
+  } catch {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid webhook JSON payload",
+    });
+  }
+
+  const parsedEnvelope = razorpayWebhookEnvelopeSchema.safeParse(payload);
+
+  if (!parsedEnvelope.success) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid Razorpay webhook payload",
+    });
+  }
+
+  try {
+    const result = await processRazorpayWebhookEvent({
+      eventId: eventId.trim(),
+      event: parsedEnvelope.data.event,
+      payload: parsedEnvelope.data.payload,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Webhook received",
+      data: result,
     });
   } catch (error) {
     next(error);
