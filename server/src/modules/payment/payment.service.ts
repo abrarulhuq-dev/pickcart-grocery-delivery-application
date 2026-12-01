@@ -641,10 +641,9 @@ async function captureWebhookPaymentInTransaction(
 
   // Never overwrite an existing gateway payment ID.
   if (payment.gatewayPaymentId !== null) {
-    throw new PaymentServiceError(
-      "Payment attempt already has a different gateway payment ID",
-      409,
-    );
+    return {
+      reviewRequired: true,
+    };
   }
 
   // A captured event takes precedence over a stale failed event.
@@ -877,6 +876,10 @@ export async function processRazorpayWebhookEvent({
         where: { eventId },
         data: {
           status: eventStatus,
+          gatewayPaymentId: gatewayPayment.id,
+          gatewayOrderId: gatewayPayment.order_id,
+          amountPaise: gatewayPayment.amount,
+          currency: gatewayPayment.currency,
           processedAt: new Date(),
         },
       });
