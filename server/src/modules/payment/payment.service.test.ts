@@ -950,6 +950,38 @@ describe("Payment Service", () => {
       expect(mocks.paymentFindFirst).not.toHaveBeenCalled();
     });
 
-    
+    it("should ignore unsupported webhook events", async () => {
+      const result = await processRazorpayWebhookEvent({
+        eventId: "evt_unsupported_123",
+        event: "order.paid",
+        payload: {},
+      });
+
+      expect(result).toEqual({
+        duplicate: false,
+        status: "IGNORED",
+      });
+
+      expect(mocks.webhookEventCreateMany).toHaveBeenCalledWith({
+        data: {
+          eventId: "evt_unsupported_123",
+          event: "order.paid",
+          status: "IGNORED",
+        },
+        skipDuplicates: true,
+      });
+
+      expect(mocks.webhookEventUpdate).toHaveBeenCalledWith({
+        where: {
+          eventId: "evt_unsupported_123",
+        },
+        data: {
+          status: "IGNORED",
+          processedAt: expect.any(Date),
+        },
+      });
+
+      expect(mocks.paymentFindFirst).not.toHaveBeenCalled();
+    });
   });
 });
