@@ -1175,6 +1175,57 @@ describe("Payment Service", () => {
       expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
     });
 
-    
+    it("should ignore a failed webhook for an already captured payment", async () => {
+      const paymentId = "33333333-3333-4333-8333-333333333333";
+
+      mocks.paymentFindFirst.mockResolvedValueOnce({
+        id: paymentId,
+        orderId,
+      });
+
+      mocks.paymentFindUnique.mockResolvedValueOnce({
+        id: paymentId,
+        orderId,
+        gatewayOrderId: "order_razorpay_123",
+        gatewayPaymentId: "pay_captured_123",
+        amountPaise: 12550,
+        currency: "INR",
+        status: "CAPTURED",
+      });
+
+      const result = await processRazorpayWebhookEvent({
+        eventId: "evt_late_failure_123",
+        event: "payment.failed",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_captured_123",
+              order_id: "order_razorpay_123",
+              amount: 12550,
+              currency: "INR",
+              status: "failed",
+              error_code: "BAD_REQUEST_ERROR",
+              error_description: "Late failure event",
+            },
+          },
+        },
+      });
+
+      expect(result).toEqual({
+        duplicate: false,
+        status: "IGNORED",
+      });
+
+      expect(mocks.paymentUpdateMany).not.toHaveBeenCalled();
+
+      expect(mocks.webhookEventUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { eventId: "evt_late_failure_123" },
+          data: expect.objectContaining({
+            status: "IGNORED",
+          }),
+        }),
+      );
+    });
   });
 });
