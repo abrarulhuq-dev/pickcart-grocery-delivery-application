@@ -494,6 +494,7 @@ model PaymentRefund {
 
   requestKey      String  @unique
   gatewayRefundId String? @unique
+  receipt         String  @unique
 
   status             RefundStatus @default(REQUESTED)
   failureCode        String?

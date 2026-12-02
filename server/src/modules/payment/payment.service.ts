@@ -850,7 +850,6 @@ export async function processRazorpayWebhookEvent({
       );
     }
 
-    // 7. Handle payment.captured.
 
     // 7. Handle payment.captured.
     if (event === "payment.captured") {
