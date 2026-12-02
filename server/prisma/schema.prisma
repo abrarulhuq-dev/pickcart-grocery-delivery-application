@@ -89,6 +89,7 @@ enum WebhookEventStatus {
 
 enum RefundStatus {
   REQUESTED
+  SUBMITTING
   PENDING
   PROCESSED
   FAILED
