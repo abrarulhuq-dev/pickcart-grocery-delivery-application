@@ -11,7 +11,7 @@ export class RefundServiceError extends AppError {
   }
 }
 
-const ACTIVE_REFUND_STATUSES = ["REQUESTED", "PENDING"] as const;
+const ACTIVE_REFUND_STATUSES = ["REQUESTED", "SUBMITTING", "PENDING"] as const;
 
 type ReserveRefundInput = {
   paymentId: string;
@@ -189,10 +189,9 @@ export async function executeRefund({ refundId }: ExecuteRefundInput) {
       gatewayRefundId: null,
     },
     data: {
-      status: "PENDING",
+      status: "SUBMITTING",
     },
   });
-
   if (executionClaim.count !== 1) {
     throw new RefundServiceError(
       "Refund is already being processed or is not eligible for execution",
