@@ -180,8 +180,18 @@ export async function executeRefund({ refundId }: ExecuteRefundInput) {
   if (refund.gatewayRefundId) {
     return refund;
   }
-  // Atomically claim this refund for execution.
-  // Only one concurrent request can change REQUESTED to PENDING here.
+
+  // Validate before claiming the refund.
+  const gatewayPaymentId = refund.payment.gatewayPaymentId;
+
+  if (!gatewayPaymentId) {
+    throw new RefundServiceError(
+      "Captured Razorpay payment ID is missing",
+      409,
+    );
+  }
+
+  // Claim the refund only after validation.
   const executionClaim = await prisma.paymentRefund.updateMany({
     where: {
       id: refund.id,
@@ -192,18 +202,10 @@ export async function executeRefund({ refundId }: ExecuteRefundInput) {
       status: "SUBMITTING",
     },
   });
+
   if (executionClaim.count !== 1) {
     throw new RefundServiceError(
       "Refund is already being processed or is not eligible for execution",
-      409,
-    );
-  }
-
-  const gatewayPaymentId = refund.payment.gatewayPaymentId;
-
-  if (!gatewayPaymentId) {
-    throw new RefundServiceError(
-      "Captured Razorpay payment ID is missing",
       409,
     );
   }
