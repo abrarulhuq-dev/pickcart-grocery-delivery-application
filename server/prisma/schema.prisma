@@ -63,6 +63,7 @@ enum PaymentMethod {
 
 enum PaymentStatus {
   PENDING
+  PARTIALLY_REFUNDED
   PAID
   FAILED
   REFUNDED
@@ -86,6 +87,13 @@ enum WebhookEventStatus {
   REVIEW_REQUIRED
 }
 
+enum RefundStatus {
+  REQUESTED
+  PENDING
+  PROCESSED
+  FAILED
+}
+
 model User {
   id            String   @id @default(uuid()) @db.Uuid
   name          String
@@ -104,6 +112,7 @@ model User {
   addresses          Address[]
   orders             Order[]
   orderStatusChanges OrderStatusHistory[] @relation("OrderStatusChangedBy")
+  refundsInitiated PaymentRefund[] @relation("RefundInitiatedBy")
 
   @@map("users")
 }
@@ -445,6 +454,7 @@ model Payment {
   failureDescription String?
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refunds PaymentRefund[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -471,4 +481,34 @@ model RazorpayWebhookEvent {
   @@index([event, createdAt])
   @@index([gatewayPaymentId])
   @@map("razorpay_webhook_events")
+}
+
+
+
+model PaymentRefund {
+  id             String       @id @default(uuid()) @db.Uuid
+  paymentId      String       @db.Uuid
+  initiatedById  String       @db.Uuid
+
+  amountPaise    Int
+  currency       String       @default("INR")
+  reason         String
+
+  requestKey     String       @unique
+  gatewayRefundId String?     @unique
+
+  status         RefundStatus @default(REQUESTED)
+  failureCode    String?
+  failureDescription String?
+
+  payment        Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  initiatedBy    User         @relation("RefundInitiatedBy", fields: [initiatedById], references: [id], onDelete: Restrict)
+  
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([paymentId, status])
+  @@index([initiatedById, createdAt])
+  @@map("payment_refunds")
 }
