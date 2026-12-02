@@ -112,7 +112,7 @@ model User {
   addresses          Address[]
   orders             Order[]
   orderStatusChanges OrderStatusHistory[] @relation("OrderStatusChangedBy")
-  refundsInitiated PaymentRefund[] @relation("RefundInitiatedBy")
+  refundsInitiated   PaymentRefund[]      @relation("RefundInitiatedBy")
 
   @@map("users")
 }
@@ -453,7 +453,7 @@ model Payment {
   failureCode        String?
   failureDescription String?
 
-  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
   refunds PaymentRefund[]
 
   createdAt DateTime @default(now())
@@ -483,30 +483,27 @@ model RazorpayWebhookEvent {
   @@map("razorpay_webhook_events")
 }
 
-
-
 model PaymentRefund {
-  id             String       @id @default(uuid()) @db.Uuid
-  paymentId      String       @db.Uuid
-  initiatedById  String       @db.Uuid
+  id            String @id @default(uuid()) @db.Uuid
+  paymentId     String @db.Uuid
+  initiatedById String @db.Uuid
 
-  amountPaise    Int
-  currency       String       @default("INR")
-  reason         String
+  amountPaise Int
+  currency    String @default("INR")
+  reason      String
 
-  requestKey     String       @unique
-  gatewayRefundId String?     @unique
+  requestKey      String  @unique
+  gatewayRefundId String? @unique
 
-  status         RefundStatus @default(REQUESTED)
-  failureCode    String?
+  status             RefundStatus @default(REQUESTED)
+  failureCode        String?
   failureDescription String?
 
-  payment        Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  initiatedBy    User         @relation("RefundInitiatedBy", fields: [initiatedById], references: [id], onDelete: Restrict)
-  
+  payment     Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  initiatedBy User    @relation("RefundInitiatedBy", fields: [initiatedById], references: [id], onDelete: Restrict)
 
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([paymentId, status])
   @@index([initiatedById, createdAt])
